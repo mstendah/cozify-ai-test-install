@@ -614,25 +614,11 @@ function luxAppliancesView(m, e, l, hass, sankey) {
   if (e.nilm_pick && e.nilm_unknown) {
     const s = e.nilm_status, pick = e.nilm_pick;
     naming.push(heading(T(l, "q_title"), "mdi:help-circle-outline"));
-    naming.push(luxPanel({ entity: pick, update: [e.nilm_unknown, pick, s].filter(Boolean),
-      rgbJs: `(entity.attributes.cycle_id != null ? AMBER : GREEN)`, htmlJs: `
-      const x = entity.attributes;
-      const small = ${s ? `at('${s}', 'unknown_small') || 0` : "0"};
-      if (x.cycle_id == null) return '<b>✓ ${T(l, "q_done")}</b>';
-      const d = new Date(x.start * 1000), now = new Date(), p = (n) => String(n).padStart(2, '0');
-      const midnight = (t) => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
-      const age = Math.round((midnight(now) - midnight(d)) / 86400000);
-      const day = age === 0 ? '${T(l, "q_today")}' : age === 1 ? '${T(l, "q_yesterday")}' : d.getDate() + '.' + (d.getMonth() + 1) + '.';
-      const kw = (x.power_w / 1000).toFixed(1).replace('.', '${comma}');
-      const mins = Math.max(1, Math.round(((x.end || x.start) - x.start) / 60));
-      const ph = x.phases === 1 ? '${T(l, "q_phase1")}' : '${T(l, "q_phaseN")}'.replace('{0}', x.phases);
-      return '<div style="font-size:16px;line-height:1.45">' + day + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) +
-        ' ${T(l, "q_started")} <b style="font-size:20px">' + kw + ' kW</b> ${T(l, "q_for")} <b>' + mins + ' ${T(l, "q_min")}</b> ' + muted('(' + ph + ')') + '</div>' +
-        (x.similar > 1 ? '<div style="padding-top:6px">' + muted('${T(l, "q_times")}'.replace('{0}', x.similar)) + '</div>' : '') +
-        (x.ai_note ? '<div style="padding-top:8px">' + muted('${T(l, "q_ai_note")} ') + ${ESC_JS}(x.ai_note) + '</div>' : '') +
-        (x.ai_explain ? '<div style="padding-top:8px">' + muted('${T(l, "q_ai_explains")} ') + ${ESC_JS}(x.ai_explain) + '</div>' : '') +
-        ((x.choices || []).length ? '<div style="padding-top:10px;font-weight:600">${T(l, "q_tap")}</div>' : '') +
-        (x.waiting ? '<div style="padding-top:4px">' + muted('${T(l, "q_waiting")}'.replace('{0}', x.waiting)) + '</div>' : '');` }));
+    naming.push({ type: `custom:${TYPE}-event-card`, grid_options: { columns: "full", rows: "auto" },
+      entities: { pick, choices: [1, 2, 3].map((i) => e["nilm_choice_" + i]).filter(Boolean) }, comma,
+      labels: { day: [T(l, "q_today"), T(l, "q_yesterday")], p1: T(l, "q_phase1"), pN: T(l, "q_phaseN"), started: T(l, "q_started"),
+        for: T(l, "q_for"), min: T(l, "q_min"), times: T(l, "q_times"), aiNote: T(l, "q_ai_note"), aiExplains: T(l, "q_ai_explains"),
+        tap: T(l, "q_tap"), waiting: T(l, "q_waiting"), done: T(l, "q_done") } });
     const press = (id) => ({ action: "perform-action", perform_action: "button.press", target: { entity_id: id } });
     const ask = { condition: "state", entity: pick, state_not: "–" };
     const choice = (i) => {
@@ -644,9 +630,6 @@ function luxAppliancesView(m, e, l, hass, sankey) {
       card.styles.name.push({ "white-space": "normal" }, { "text-align": "left" });
       return card;
     };
-    const choices = [0, 1, 2].filter((i) => e["nilm_choice_" + (i + 1)]).map(choice);
-    if (choices.length) naming.push({ type: "conditional", conditions: [ask],
-      card: { type: "grid", columns: 1, square: false, cards: choices } });
     // The one box: a correction, a name, what happened or a question. The AI Task works out which; a change is
     // shown in plain words and done only by one tap
     if (e.nilm_ask && e.nilm_ask_go) {
@@ -1046,6 +1029,61 @@ class CozifyEnergyStrategyEditor extends HTMLElement {
 }
 
 
+
+// One look for the two frames of the question: an amber frame for "what was it?" and a violet one for the prompt
+const FRAME_CSS = `
+  :host { display: block; }
+  .frame { border-radius: 22px; padding: 14px 16px; box-sizing: border-box; }
+  .frame.amber { background: linear-gradient(135deg, rgba(255,202,40,0.14), rgba(255,202,40,0.03)); border: 1px solid rgba(255,202,40,0.5); box-shadow: 0 0 16px rgba(255,202,40,0.18); }
+  .frame.green { background: linear-gradient(135deg, rgba(102,187,106,0.14), rgba(102,187,106,0.03)); border: 1px solid rgba(102,187,106,0.5); box-shadow: 0 0 16px rgba(102,187,106,0.18); }
+  .frame.violet { background: linear-gradient(135deg, rgba(186,104,200,0.12), rgba(186,104,200,0.02)); border: 1px solid rgba(186,104,200,0.5); box-shadow: 0 0 16px rgba(186,104,200,0.18); padding: 12px; }
+  .muted { color: var(--secondary-text-color); font-size: 12px; }
+  .head { font-size: 16px; line-height: 1.45; } .head b.kw { font-size: 20px; }
+  .opt { width: 100%; margin-top: 8px; border-radius: 16px; padding: 11px 14px; font: inherit; font-weight: 600; text-align: left; cursor: pointer; color: var(--primary-text-color);
+    display: flex; align-items: center; gap: 10px; background: linear-gradient(135deg, rgba(77,182,172,0.22), rgba(77,182,172,0.05)); border: 1px solid rgba(77,182,172,0.55); }
+  .opt ha-icon { --mdc-icon-size: 20px; color: #4db6ac; flex: none; } .opt:active { transform: scale(.98); }
+`;
+// The amber frame: when and how big it was, what the AI noted, and the tap answers
+class CozifyEventCard extends HTMLElement {
+  setConfig(config) { this._c = config; if (!this._root) { this._root = this.attachShadow({ mode: "open" }); } }
+  getCardSize() { return 4; }
+  set hass(hass) { this._hass = hass; this._paint(); }
+  _paint() {
+    const h = this._hass, c = this._c, L = c.labels;
+    if (!h || !c) return;
+    const st = h.states[c.entities.pick], x = (st && st.attributes) || {};
+    const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (ch) => "&#" + ch.charCodeAt(0) + ";");
+    const names = window.__cozifyDevEnergyDevNames || {};
+    let html;
+    if (x.cycle_id == null) {
+      html = `<div class="frame green"><b>✓ ${esc(L.done)}</b></div>`;
+    } else {
+      const d = new Date(x.start * 1000), now = new Date(), p = (n) => String(n).padStart(2, "0");
+      const mid = (t) => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
+      const age = Math.round((mid(now) - mid(d)) / 86400000);
+      const day = age === 0 ? L.day[0] : age === 1 ? L.day[1] : d.getDate() + "." + (d.getMonth() + 1) + ".";
+      const kw = (x.power_w / 1000).toFixed(1).replace(".", c.comma);
+      const mins = Math.max(1, Math.round(((x.end || x.start) - x.start) / 60));
+      const ph = x.phases === 1 ? L.p1 : L.pN.replace("{0}", x.phases);
+      const choices = (x.choices || []).map((n, i) => [n, c.entities.choices[i]]).filter(([, id]) => id);
+      html = `<div class="frame amber"><div class="head">${esc(day)} ${p(d.getHours())}:${p(d.getMinutes())} ${esc(L.started)} <b class="kw">${kw} kW</b> ${esc(L.for)} <b>${mins} ${esc(L.min)}</b> <span class="muted">(${esc(ph)})</span></div>` +
+        (x.similar > 1 ? `<div class="muted" style="padding-top:6px">${esc(L.times.replace("{0}", x.similar))}</div>` : "") +
+        (x.ai_note ? `<div style="padding-top:8px"><span class="muted">${esc(L.aiNote)} </span>${esc(x.ai_note)}</div>` : "") +
+        (x.ai_explain ? `<div style="padding-top:8px"><span class="muted">${esc(L.aiExplains)} </span>${esc(x.ai_explain)}</div>` : "") +
+        (choices.length ? `<div style="padding-top:10px;font-weight:600">${esc(L.tap)}</div>` : "") +
+        choices.map(([n, id], i) => `<button class="opt" data-i="${i}" type="button"><ha-icon icon="mdi:tag-check"></ha-icon>${esc(names[n] || n)}</button>`).join("") +
+        (x.waiting ? `<div class="muted" style="padding-top:8px">${esc(L.waiting.replace("{0}", x.waiting))}</div>` : "") + `</div>`;
+      this._ids = choices.map(([, id]) => id);
+    }
+    if (this._html !== html) {
+      this._html = html;
+      this._root.innerHTML = `<style>${FRAME_CSS}</style>` + html;
+      this._root.querySelectorAll("button.opt").forEach((b) => b.addEventListener("click", () =>
+        h.callService("button", "press", { entity_id: this._ids[Number(b.dataset.i)] })));
+    }
+  }
+}
+
 // The prompt of the "Ask or tell" box: a grown-up text area with the send arrow inside it, Enter to send, a thinking
 // animation and the answer as a bubble with one confirm tap. It only calls the entities' own actions.
 class CozifyAskCard extends HTMLElement {
@@ -1057,12 +1095,10 @@ class CozifyAskCard extends HTMLElement {
   getCardSize() { return 3; }
   _build() {
     this._root = this.attachShadow({ mode: "open" });
-    this._root.innerHTML = `<style>
-      :host { display: block; }
-      .box { border-radius: 22px; padding: 8px 8px 8px 16px; min-height: 64px; box-sizing: border-box; display: flex; align-items: flex-end; gap: 8px;
-        background: linear-gradient(135deg, rgba(186,104,200,0.14), rgba(186,104,200,0.03));
-        border: 1px solid rgba(186,104,200,0.45); box-shadow: 0 0 16px rgba(186,104,200,0.18); transition: box-shadow .2s, border-color .2s; }
-      .box:focus-within { border-color: rgba(186,104,200,0.9); box-shadow: 0 0 22px rgba(186,104,200,0.4); }
+    this._root.innerHTML = `<style>${FRAME_CSS}
+      .box { border-radius: 18px; padding: 6px 6px 6px 14px; min-height: 60px; box-sizing: border-box; display: flex; align-items: flex-end; gap: 8px;
+        background: rgba(0,0,0,0.25); border: 1px solid rgba(186,104,200,0.35); transition: box-shadow .2s, border-color .2s; }
+      .box:focus-within { border-color: rgba(186,104,200,0.9); box-shadow: 0 0 14px rgba(186,104,200,0.35); }
       textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--primary-text-color);
         font: inherit; font-size: 15px; line-height: 1.4; padding: 8px 0; min-height: 48px; max-height: 160px; overflow-y: auto; box-sizing: border-box; }
       textarea::placeholder { color: var(--secondary-text-color); opacity: .8; }
@@ -1089,8 +1125,8 @@ class CozifyAskCard extends HTMLElement {
         background: linear-gradient(135deg, rgba(102,187,106,0.3), rgba(102,187,106,0.06)); border: 1px solid rgba(102,187,106,0.6); box-shadow: 0 0 14px rgba(102,187,106,0.25); }
       button.do:active, button.send:active { transform: scale(.97); }
     </style>
-    <div class="box"><textarea rows="2"></textarea><button class="send" type="button"><ha-icon icon="mdi:arrow-up"></ha-icon></button></div>
-    <div class="foot"><span class="chips"></span><span class="uses"></span></div><div class="out"></div>`;
+    <div class="frame violet"><div class="box"><textarea rows="2"></textarea><button class="send" type="button"><ha-icon icon="mdi:arrow-up"></ha-icon></button></div>
+    <div class="foot"><span class="chips"></span><span class="uses"></span></div><div class="out"></div></div>`;
     this._ta = this._root.querySelector("textarea");
     this._btn = this._root.querySelector("button.send");
     this._ta.placeholder = this._c.labels.hint;
@@ -1177,6 +1213,7 @@ class CozifyAskCard extends HTMLElement {
 
 if (!customElements.get(`ll-strategy-dashboard-${TYPE}`)) {
   customElements.define(`${TYPE}-ask-card`, CozifyAskCard);
+  customElements.define(`${TYPE}-event-card`, CozifyEventCard);
   customElements.define(`ll-strategy-dashboard-${TYPE}`, CozifyEnergyDashboardStrategy);
   customElements.define(`${TYPE}-strategy-editor`, CozifyEnergyStrategyEditor);
   window.customStrategies = window.customStrategies || [];
