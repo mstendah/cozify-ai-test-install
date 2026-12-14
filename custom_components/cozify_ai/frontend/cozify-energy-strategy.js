@@ -656,32 +656,13 @@ function luxAppliancesView(m, e, l, hass, sankey) {
     if (e.nilm_ask && e.nilm_ask_go) {
       const on = { condition: "state", entity: e.nilm_ask_go, state_not: "unavailable" };
       naming.push({ type: "conditional", conditions: [on], card: heading(T(l, "ask_title"), "mdi:message-text-outline") });
-      naming.push({ type: "conditional", conditions: [on], card: { type: "entities", show_header_toggle: false,
-        entities: [{ entity: e.nilm_ask, name: T(l, "ask_hint") }] } });
-      naming.push({ type: "conditional", conditions: [on], card: { type: "markdown", text_only: true,
-        content: `<font color="gray">${T(l, "ask_uses")}</font>`.replace("{0}", `{{ state_attr('${pick}', 'ai_name') }}`) } });
-      naming.push({ type: "conditional", conditions: [on], card: luxButton({ name: T(l, "ask_send"), icon: "mdi:send", rgb: "186,104,200", tap_action: press(e.nilm_ask_go) }) });
-      naming.push({ type: "conditional", conditions: [on, { condition: "state", entity: pick, attribute: "ask_state", state_not: "idle" }],
-        card: luxPanel({ entity: pick, update: [pick], rgbJs: "AMBER", htmlJs: `
-          const x = entity.attributes.ask || {};
-          const D = ${JSON.stringify({ reading: T(l, "tell_reading"), failed: T(l, "ask_failed"), done: T(l, "ask_done"),
-            waiting: T(l, "tell_waiting"), blocked: T(l, "tell_blocked"), none: T(l, "tell_none"),
-            tell_proposal: T(l, "tell_proposal"), name_proposal: T(l, "ask_name"),
-            rename: T(l, "fix_rename"), merge: T(l, "fix_merge"), remove: T(l, "fix_remove"), change_type: T(l, "fix_change_type") })};
-          D.failed = D.failed.replace('{0}', entity.attributes.ai_name || '');
-          let t;
-          if (x.state === 'answer') t = x.answer || '';
-          else if (x.state === 'proposal') {
-            t = x.kind === 'fix' ? D[x.action === 'rename' && x.merge ? 'merge' : x.action]
-              : x.kind === 'tell' ? D.tell_proposal : D.name_proposal;
-          } else if (x.state === 'done') t = D.done;
-          else t = D[x.state] || '';
-          t = (t || '').replace('{0}', x.kind === 'tell' ? x.count : (x.a || '')).replace('{1}', x.kind === 'tell' ? (x.a || '') : (x.b || ''));
-          return '<div>' + ${ESC_JS}(t) + '</div>' +
-            (x.state === 'proposal' && x.kind === 'name' && x.answer ? '<div style="padding-top:6px">' + ${ESC_JS}(x.answer) + '</div>' : '') +
-            (x.advice ? '<div style="padding-top:6px">' + ${ESC_JS}(x.advice) + '</div>' : '');` }) });
-      if (e.nilm_ask_confirm) naming.push({ type: "conditional", conditions: [on, { condition: "state", entity: e.nilm_ask_confirm, state_not: "unavailable" }],
-        card: luxButton({ name: T(l, "ask_do"), icon: "mdi:check", rgb: "102,187,106", tap_action: press(e.nilm_ask_confirm) }) });
+      naming.push({ type: "conditional", conditions: [on], card: {
+        type: `custom:${TYPE}-ask-card`, entities: { text: e.nilm_ask, go: e.nilm_ask_go, confirm: e.nilm_ask_confirm, pick },
+        labels: { hint: T(l, "ask_hint"), send: T(l, "ask_send"), do: T(l, "ask_do"), uses: T(l, "ask_uses"),
+          reading: T(l, "tell_reading"), failed: T(l, "ask_failed"), done: T(l, "ask_done"), waiting: T(l, "tell_waiting"),
+          blocked: T(l, "tell_blocked"), none: T(l, "tell_none"), tell_proposal: T(l, "tell_proposal"), name_proposal: T(l, "ask_name"),
+          rename: T(l, "fix_rename"), merge: T(l, "fix_merge"), remove: T(l, "fix_remove"), change_type: T(l, "fix_change_type") },
+        grid_options: { columns: "full", rows: "auto" } } });
     }
     if (e.nilm_explain_ai) {
       const why = luxButton({ name: T(l, "q_explain"), icon: "mdi:help-circle-outline", rgb: "186,104,200", tap_action: press(e.nilm_explain_ai) });
@@ -1076,7 +1057,112 @@ class CozifyEnergyStrategyEditor extends HTMLElement {
   }
 }
 
+
+// The prompt of the "Ask or tell" box: a grown-up text area with the send arrow inside it, Enter to send, a thinking
+// animation and the answer as a bubble with one confirm tap. It only calls the entities' own actions.
+class CozifyAskCard extends HTMLElement {
+  setConfig(config) {
+    this._c = config;
+    this._sending = false;
+    if (!this._root) this._build();
+  }
+  getCardSize() { return 3; }
+  _build() {
+    this._root = this.attachShadow({ mode: "open" });
+    this._root.innerHTML = `<style>
+      :host { display: block; }
+      .box { border-radius: 24px; padding: 6px 6px 6px 18px; display: flex; align-items: flex-end; gap: 8px;
+        background: linear-gradient(135deg, rgba(186,104,200,0.14), rgba(186,104,200,0.03));
+        border: 1px solid rgba(186,104,200,0.45); box-shadow: 0 0 16px rgba(186,104,200,0.18); transition: box-shadow .2s, border-color .2s; }
+      .box:focus-within { border-color: rgba(186,104,200,0.9); box-shadow: 0 0 22px rgba(186,104,200,0.4); }
+      textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--primary-text-color);
+        font: inherit; font-size: 15px; line-height: 1.4; padding: 10px 0; max-height: 120px; overflow-y: auto; }
+      textarea::placeholder { color: var(--secondary-text-color); opacity: .8; }
+      button.send { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer; color: #fff;
+        background: linear-gradient(135deg, #ba68c8, #7e57c2); box-shadow: 0 0 12px rgba(186,104,200,0.5); display: grid; place-items: center; }
+      button.send:disabled { opacity: .35; cursor: default; box-shadow: none; }
+      button.send ha-icon { --mdc-icon-size: 22px; }
+      .uses { font-size: 12px; color: var(--secondary-text-color); padding: 6px 14px 0; display: flex; align-items: center; gap: 4px; }
+      .uses ha-icon { --mdc-icon-size: 14px; color: #ba68c8; }
+      .bubble { margin-top: 10px; border-radius: 20px; padding: 12px 16px; font-size: 14px; line-height: 1.45; white-space: normal;
+        overflow-wrap: break-word; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.14); }
+      .bubble.proposal { background: linear-gradient(135deg, rgba(255,202,40,0.16), rgba(255,202,40,0.03)); border-color: rgba(255,202,40,0.55); box-shadow: 0 0 14px rgba(255,202,40,0.2); }
+      .bubble.failed { border-color: rgba(239,83,80,0.6); }
+      .bubble .note { padding-top: 6px; color: var(--secondary-text-color); }
+      .dots span { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: #ba68c8; animation: b 1.2s infinite ease-in-out; }
+      .dots span:nth-child(2) { animation-delay: .2s; } .dots span:nth-child(3) { animation-delay: .4s; }
+      @keyframes b { 0%, 80%, 100% { opacity: .25; transform: scale(.7); } 40% { opacity: 1; transform: scale(1); } }
+      button.do { margin-top: 10px; width: 100%; border-radius: 20px; padding: 12px; font: inherit; font-weight: 600; cursor: pointer; color: var(--primary-text-color);
+        background: linear-gradient(135deg, rgba(102,187,106,0.3), rgba(102,187,106,0.06)); border: 1px solid rgba(102,187,106,0.6); box-shadow: 0 0 14px rgba(102,187,106,0.25); }
+      button.do:active, button.send:active { transform: scale(.97); }
+    </style>
+    <div class="box"><textarea rows="1"></textarea><button class="send" type="button"><ha-icon icon="mdi:arrow-up"></ha-icon></button></div>
+    <div class="uses"></div><div class="out"></div>`;
+    this._ta = this._root.querySelector("textarea");
+    this._btn = this._root.querySelector("button.send");
+    this._ta.placeholder = this._c.labels.hint;
+    this._ta.addEventListener("input", () => { this._grow(); this._btn.disabled = !this._ta.value.trim(); });
+    this._ta.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" && !ev.shiftKey && !ev.isComposing) { ev.preventDefault(); this._send(); }
+    });
+    this._btn.addEventListener("click", () => this._send());
+    this._btn.setAttribute("aria-label", this._c.labels.send);
+  }
+  _grow() { this._ta.style.height = "auto"; this._ta.style.height = Math.min(this._ta.scrollHeight, 120) + "px"; }
+  async _send() {
+    const v = this._ta.value.trim();
+    if (!v || !this._hass) return;
+    const { text, go } = this._c.entities;
+    this._sending = true;
+    this._paint();
+    try {
+      await this._hass.callService("text", "set_value", { entity_id: text, value: v });
+      await this._hass.callService("button", "press", { entity_id: go });
+    } catch (err) { /* the answer area shows the state the integration reports */ }
+    setTimeout(() => { this._sending = false; this._paint(); }, 800);
+  }
+  set hass(hass) { this._hass = hass; if (this._root) this._paint(); }
+  _paint() {
+    const h = this._hass, c = this._c, L = c.labels;
+    if (!h || !this._root) return;
+    const pick = h.states[c.entities.pick], x = (pick && pick.attributes.ask) || {};
+    const aiName = (pick && pick.attributes.ai_name) || "";
+    const typed = (h.states[c.entities.text] || {}).state || "";
+    if (this._root.activeElement !== this._ta && this._ta.value !== typed && !this._sending) { this._ta.value = typed === "unknown" ? "" : typed; this._grow(); }
+    this._btn.disabled = !this._ta.value.trim();
+    this._root.querySelector(".uses").innerHTML = aiName ? `<ha-icon icon="mdi:creation"></ha-icon>` : "";
+    if (aiName) this._root.querySelector(".uses").append(L.uses.replace("{0}", aiName));
+    const out = this._root.querySelector(".out");
+    const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (ch) => "&#" + ch.charCodeAt(0) + ";");
+    const state = x.state || "idle";
+    let html = "";
+    if (this._sending || state === "reading") {
+      html = `<div class="bubble"><span class="dots"><span></span><span></span><span></span></span></div>`;
+    } else if (state !== "idle") {
+      let t;
+      if (state === "answer") t = x.answer || "";
+      else if (state === "proposal") t = x.kind === "fix" ? L[x.action === "rename" && x.merge ? "merge" : x.action] : x.kind === "tell" ? L.tell_proposal : L.name_proposal;
+      else if (state === "done") t = L.done;
+      else if (state === "failed") t = (L.failed || "").replace("{0}", aiName);
+      else t = L[state] || "";
+      t = (t || "").replace("{0}", x.kind === "tell" ? x.count : (x.a || "")).replace("{1}", x.kind === "tell" ? (x.a || "") : (x.b || ""));
+      const note = state === "proposal" && x.kind === "name" && x.answer ? `<div class="note">${esc(x.answer)}</div>` : "";
+      const adv = x.advice ? `<div class="note">${esc(x.advice)}</div>` : "";
+      html = `<div class="bubble ${state === "proposal" ? "proposal" : state === "failed" ? "failed" : ""}">${esc(t)}${note}${adv}</div>`;
+      const conf = h.states[c.entities.confirm];
+      if (state === "proposal" && conf && conf.state !== "unavailable") html += `<button class="do" type="button">${esc(L.do)}</button>`;
+    }
+    if (out.dataset.html !== html) {
+      out.innerHTML = html;
+      out.dataset.html = html;
+      const b = out.querySelector("button.do");
+      if (b) b.addEventListener("click", () => h.callService("button", "press", { entity_id: c.entities.confirm }));
+    }
+  }
+}
+
 if (!customElements.get(`ll-strategy-dashboard-${TYPE}`)) {
+  customElements.define(`${TYPE}-ask-card`, CozifyAskCard);
   customElements.define(`ll-strategy-dashboard-${TYPE}`, CozifyEnergyDashboardStrategy);
   customElements.define(`${TYPE}-strategy-editor`, CozifyEnergyStrategyEditor);
   window.customStrategies = window.customStrategies || [];
