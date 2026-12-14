@@ -1176,6 +1176,13 @@ class NilmRuntime:
         """The user switched on asking their own AI Task about unknown events (both options, off by default)."""
         return bool(self.entry.options.get(AI_ASK) and self.entry.options.get(AI_ENTITY))
 
+    @property
+    def ai_name(self) -> str:
+        """The AI service in use, as Home Assistant names it (nothing is assumed about which one it is)."""
+        entity_id = self.entry.options.get(AI_ENTITY) or ""
+        state = self.hass.states.get(entity_id) if entity_id else None
+        return (state.name if state else entity_id) or ""
+
     def ai_allowed_names(self) -> list[str]:
         """The names an AI answer may use: the built-in library's and the appliances already named."""
         names = {sig.name for sig in self.engine.library.sigs if sig.source != "personal" and sig.name}
