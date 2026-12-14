@@ -1149,6 +1149,7 @@ class CozifyAskCard extends HTMLElement {
     this._paint();
     try {
       await this._hass.callService("text", "set_value", { entity_id: text, value: v });
+      this._ta.value = ""; this._grow(); this._btn.disabled = true;
       await this._hass.callService("button", "press", { entity_id: go });
     } catch (err) { /* the answer area shows the state the integration reports */ }
     setTimeout(() => { this._sending = false; this._paint(); }, 800);
@@ -1160,7 +1161,8 @@ class CozifyAskCard extends HTMLElement {
     const pick = h.states[c.entities.pick], x = (pick && pick.attributes.ask) || {};
     const aiName = (pick && pick.attributes.ai_name) || "";
     const typed = (h.states[c.entities.text] || {}).state || "";
-    if (this._root.activeElement !== this._ta && this._ta.value !== typed && !this._sending) { this._ta.value = typed === "unknown" ? "" : typed; this._grow(); }
+    const refill = x.state === "failed" && !this._ta.value && typed && typed !== "unknown";
+    if ((refill || this._root.activeElement !== this._ta) && this._ta.value !== typed && !this._sending) { this._ta.value = typed === "unknown" ? "" : typed; this._grow(); }
     this._btn.disabled = !this._ta.value.trim();
     const uses = this._root.querySelector(".uses");
     uses.innerHTML = aiName ? `<ha-icon icon="mdi:creation"></ha-icon>` : "";
