@@ -1188,6 +1188,17 @@ class NilmRuntime:
         names = {sig.name for sig in self.engine.library.sigs if sig.source != "personal" and sig.name}
         return sorted(names | set(self.appliances()))
 
+    def _facts_for(self, ev: dict) -> dict:
+        """The facts of one event that may leave Home Assistant (ai.event_facts) plus, when chargers are measured
+        and their recent changes reach back to the event, whether a charger changed power near its start."""
+        hour = dt_util.as_local(dt_util.utc_from_timestamp(ev["start"])).hour
+        facts = event_facts(ev, list(self.appliances()), hour, ev.get("guesses"))
+        chargers = [m for m in self.meters.meters.values() if m.role == "charger"]
+        oldest = [min(t for t, _ in m.changes) for m in chargers if m.changes]
+        if chargers and oldest and min(oldest) <= ev["start"]:
+            facts["charger_changed_near_start"] = self.meters.charger_busy(ev["start"])
+        return facts
+
     async def async_ask_ai(self) -> None:
         """Ask the user's AI Task what the picked event was; the answer is checked and offered as the usual
         tap buttons. Only the facts of this one event leave Home Assistant (ai.event_facts)."""
@@ -1199,8 +1210,7 @@ class NilmRuntime:
             return
         self.ai_state = "asking"
         self._write_naming()
-        hour = dt_util.as_local(dt_util.utc_from_timestamp(ev["start"])).hour
-        facts = event_facts(ev, list(self.appliances()), hour, ev.get("guesses"))
+        facts = self._facts_for(ev)
         got = await async_suggest(self.hass, self.entry.options.get(AI_ENTITY), facts, self.ai_allowed_names())
         if got is None or not (got["names"] or got["note"]):
             self.ai_state = "failed"
@@ -1327,8 +1337,7 @@ class NilmRuntime:
         ev = self.unknown_event(self.naming.get("cycle_id"))
         facts = None
         if ev is not None:
-            hour = dt_util.as_local(dt_util.utc_from_timestamp(ev["start"])).hour
-            facts = event_facts(ev, list(self.appliances()), hour, ev.get("guesses"))
+            facts = self._facts_for(ev)
         got = await ask_mod.async_parse(self.hass, self.entry.options.get(AI_ENTITY), text,
                                         sorted(self.appliances()), facts)
         if got is None:
@@ -1336,7 +1345,7 @@ class NilmRuntime:
         elif got["kind"] == "answer":
             self.ask = {"state": "answer", "kind": "answer", "answer": got["answer"], "name": ""}
         elif got["kind"] == "name":
-            self.ask = {"state": "proposal", "kind": "name", "answer": "", "name": got["name"]}
+            self.ask = {"state": "proposal", "kind": "name", "answer": got["note"], "name": got["name"]}
         elif got["kind"] == "fix":
             self.fix = {"state": "proposal", "action": got["action"]}
             self.ask = {"state": "delegated", "kind": "fix", "answer": "", "name": ""}
@@ -1394,8 +1403,7 @@ class NilmRuntime:
             return
         self.ai_state = "asking"
         self._write_naming()
-        hour = dt_util.as_local(dt_util.utc_from_timestamp(ev["start"])).hour
-        facts = event_facts(ev, list(self.appliances()), hour, ev.get("guesses"))
+        facts = self._facts_for(ev)
         facts["offered_names"] = list(ev.get("choices") or [])
         text = await async_explain(self.hass, self.entry.options.get(AI_ENTITY), facts)
         if not text:

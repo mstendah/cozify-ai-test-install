@@ -678,6 +678,7 @@ function luxAppliancesView(m, e, l, hass, sankey) {
           else t = D[x.state] || '';
           t = (t || '').replace('{0}', x.kind === 'tell' ? x.count : (x.a || '')).replace('{1}', x.kind === 'tell' ? (x.a || '') : (x.b || ''));
           return '<div>' + ${ESC_JS}(t) + '</div>' +
+            (x.state === 'proposal' && x.kind === 'name' && x.answer ? '<div style="padding-top:6px">' + ${ESC_JS}(x.answer) + '</div>' : '') +
             (x.advice ? '<div style="padding-top:6px">' + ${ESC_JS}(x.advice) + '</div>' : '');` }) });
       if (e.nilm_ask_confirm) naming.push({ type: "conditional", conditions: [on, { condition: "state", entity: e.nilm_ask_confirm, state_not: "unavailable" }],
         card: luxButton({ name: T(l, "ask_do"), icon: "mdi:check", rgb: "102,187,106", tap_action: press(e.nilm_ask_confirm) }) });
