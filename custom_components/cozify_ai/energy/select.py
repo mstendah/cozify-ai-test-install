@@ -50,12 +50,7 @@ class EventSelect(NamingEntity, SelectEntity):
                 "waiting": max(0, len(self._events()) - 1) if ev else 0,
                 "ai_on": self._rt.ai_ask_on, "ai_state": self._rt.ai_state,
                 "ai_note": (self._rt.ai_answers.get(ev.get("id")) or {}).get("note") or "",
-                "tell_state": self._rt.tell["state"], "tell_names": self._rt.tell["names"],
-                "tell_count": len(self._rt.tell["assign"]), "tell_advice": self._rt.tell["advice"],
-                "fix_state": self._rt.fix["state"], "fix_action": (self._rt.fix.get("action") or {}).get("action"),
-                "fix_appliance": (self._rt.fix.get("action") or {}).get("appliance"),
-                "fix_new": (self._rt.fix.get("action") or {}).get("new_name") or (self._rt.fix.get("action") or {}).get("type"),
-                "fix_merge": ((self._rt.fix.get("action") or {}).get("new_name") or "") in self._rt.appliances(),
+                "ask": self._rt.ask_view(), "ask_state": self._rt.ask_view()["state"],
                 "ai_explain": (self._rt.ai_answers.get(ev.get("id")) or {}).get("explain") or ""}
 
     async def async_select_option(self, option: str) -> None:

@@ -22,10 +22,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
         EditButton(entry, rt, "nilm_forget", "mdi:delete-outline", "forget"),
         AskAiButton(entry, rt, "nilm_ask_ai", "mdi:creation"),
         ExplainAiButton(entry, rt, "nilm_explain_ai", "mdi:help-circle-outline"),
-        TellButton(entry, rt, "nilm_tell_go", "mdi:send", "go"),
-        TellButton(entry, rt, "nilm_tell_confirm", "mdi:check", "confirm"),
-        TellButton(entry, rt, "nilm_fix_go", "mdi:send", "fix_go"),
-        TellButton(entry, rt, "nilm_fix_confirm", "mdi:check", "fix_confirm"),
+        AskButton(entry, rt, "nilm_ask_go", "mdi:send", "go"),
+        AskButton(entry, rt, "nilm_ask_confirm", "mdi:check", "confirm"),
         *(ChoiceButton(entry, rt, f"nilm_choice_{i + 1}", "mdi:tag", i) for i in range(3)),
     ])
 
@@ -91,8 +89,8 @@ class ExplainAiButton(NamingEntity, ButtonEntity):
         await self._rt.async_explain_ai()
 
 
-class TellButton(NamingEntity, ButtonEntity):
-    """Send what the user told (go), or accept the proposal (confirm). Unavailable while the AI help is off."""
+class AskButton(NamingEntity, ButtonEntity):
+    """Send the sentence from the one box (go), or accept the proposal (confirm). Unavailable while the AI help is off."""
 
     def __init__(self, entry, runtime, key, icon, action: str) -> None:
         super().__init__(entry, runtime, key, icon)
@@ -103,12 +101,7 @@ class TellButton(NamingEntity, ButtonEntity):
         if not (super().available and self._rt.ai_ask_on):
             return False
         # a confirm button exists only while there is something to confirm
-        if self._action == "confirm":
-            return self._rt.tell["state"] == "proposal"
-        if self._action == "fix_confirm":
-            return self._rt.fix["state"] == "proposal"
-        return True
+        return self._rt.ask_view()["state"] == "proposal" if self._action == "confirm" else True
 
     async def async_press(self) -> None:
-        await {"go": self._rt.async_tell_go, "confirm": self._rt.async_tell_confirm,
-               "fix_go": self._rt.async_fix_go, "fix_confirm": self._rt.async_fix_confirm}[self._action]()
+        await (self._rt.async_ask_send if self._action == "go" else self._rt.async_ask_confirm)()

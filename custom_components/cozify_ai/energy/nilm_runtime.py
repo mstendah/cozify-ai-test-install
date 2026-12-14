@@ -33,6 +33,7 @@ from .nilm import series as series_mod
 from .nilm.meters import LATE_WINDOW_S, Meter as DeviceMeter, Meters, TrendTracker, cycle_bucket
 from .nilm.signatures import name_fits
 from .nilm.store import signature_id
+from . import ask as ask_mod
 from . import fix as fix_mod
 from . import tell
 from .ai import AI_ASK, AI_ENTITY, async_explain, async_suggest, event_facts
@@ -270,6 +271,8 @@ class NilmRuntime:
         self._tell_timer = None
         self.fix_text = ""                      # the sentence typed under "Correct something" (fix.py)
         self.fix = {"state": "idle", "action": None}
+        self.ask_text = ""                      # the one sentence box (ask.py)
+        self.ask = {"state": "idle", "kind": None, "answer": "", "name": ""}   # idle, reading, failed, answer, proposal(name)
 
     # --- masking of loads we already know (e.g. EV chargers) --------------
     def _masked(self, ts: float) -> bool | str:
@@ -1213,6 +1216,10 @@ class NilmRuntime:
         if req is None:
             self._set_tell("failed")
             return
+        await self._tell_begin(req)
+
+    async def _tell_begin(self, req: dict) -> None:
+        """A checked request: look at once, or when its window has ended."""
         self.tell["names"] = req["appliances"]
         wait = (req["end"] - dt_util.now()).total_seconds() + 20
         if wait > 0:
@@ -1296,6 +1303,77 @@ class NilmRuntime:
         else:
             await self.async_edit_apply("forget")
         self.fix, self.fix_text = {"state": "done", "action": act}, ""
+        self._write_naming()
+
+    async def async_ask_send(self) -> None:
+        """The one box: the AI Task works out what the sentence is (ask.py) and the matching, checked code takes
+        over. A question is answered; anything that changes something waits for one confirm tap."""
+        text = self.ask_text.strip()
+        if not self.ai_ask_on or not text:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="pick_event")
+        if self.ask["state"] == "reading":
+            return
+        self.fix = {"state": "idle", "action": None}
+        self.tell = {"state": "idle", "assign": [], "names": [], "advice": ""}
+        self.ask = {"state": "reading", "kind": None, "answer": "", "name": ""}
+        self._write_naming()
+        ev = self.unknown_event(self.naming.get("cycle_id"))
+        facts = None
+        if ev is not None:
+            hour = dt_util.as_local(dt_util.utc_from_timestamp(ev["start"])).hour
+            facts = event_facts(ev, list(self.appliances()), hour, ev.get("guesses"))
+        got = await ask_mod.async_parse(self.hass, self.entry.options.get(AI_ENTITY), text,
+                                        sorted(self.appliances()), facts)
+        if got is None:
+            self.ask = {"state": "failed", "kind": None, "answer": "", "name": ""}
+        elif got["kind"] == "answer":
+            self.ask = {"state": "answer", "kind": "answer", "answer": got["answer"], "name": ""}
+        elif got["kind"] == "name":
+            self.ask = {"state": "proposal", "kind": "name", "answer": "", "name": got["name"]}
+        elif got["kind"] == "fix":
+            self.fix = {"state": "proposal", "action": got["action"]}
+            self.ask = {"state": "delegated", "kind": "fix", "answer": "", "name": ""}
+        else:
+            self.tell_text = text
+            self.ask = {"state": "delegated", "kind": "tell", "answer": "", "name": ""}
+            self._set_tell("reading")
+            await self._tell_begin(got["request"])
+        self._write_naming()
+
+    def ask_view(self) -> dict:
+        """What the one box shows: a state and the words to fill in, from whichever part is working on it."""
+        kind = self.ask.get("kind")
+        if kind == "fix":
+            act = self.fix.get("action") or {}
+            return {"state": self.fix["state"], "kind": kind, "a": act.get("appliance"),
+                    "b": act.get("new_name") or act.get("type"), "merge": (act.get("new_name") or "") in self.appliances(),
+                    "action": act.get("action")}
+        if kind == "tell":
+            return {"state": self.tell["state"], "kind": kind, "a": ", ".join(self.tell["names"]),
+                    "count": len(self.tell["assign"]), "advice": self.tell["advice"]}
+        return {"state": self.ask["state"], "kind": kind, "answer": self.ask["answer"], "b": self.ask["name"]}
+
+    async def async_ask_confirm(self) -> None:
+        """One tap: do what the proposal says, with the same code as the buttons."""
+        kind = self.ask.get("kind")
+        if self.ask_view()["state"] != "proposal":
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="pick_event")
+        if kind == "fix":
+            await self.async_fix_confirm()
+        elif kind == "tell":
+            await self.async_tell_confirm()
+        elif kind == "name":
+            if self.unknown_event(self.naming.get("cycle_id")) is None:
+                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="pick_event")
+            self.naming["name"] = self.ask["name"]
+            known = self.appliances().get(self.ask["name"])
+            if known:
+                self.naming["category"] = known
+            if (self.naming.get("type") or "other") == "other":
+                self.naming["type"] = guess_type(self.ask["name"])
+            await self.async_label_picked()
+        self.ask = {"state": "done", "kind": kind, "answer": "", "name": ""}
+        self.ask_text = ""
         self._write_naming()
 
     async def async_explain_ai(self) -> None:

@@ -399,7 +399,7 @@
           "appliance_exclude_entities": "For example a second whole-house meter, which would hide everything.",
           "ai_task_entity": "Pick an AI Task from Home Assistant to help understand the appliances you describe. Only the words you write about an appliance (name, brand, model, text) are sent to that service, once, when you save the description; nothing else is sent. With a cloud service they leave your home. Leave empty to keep everything local.",
           "appliance_shared_library": "When switched on, and once Cozify has published a shared library, a file of appliance signatures from other homes is read from the Cozify repository on GitHub about once a day. Nothing about your home is sent, only the file is requested. Its entries are used after the built-in library and never replace it. Off keeps everything local.",
-          "ai_ask_events": "Adds AI help to the question about an unknown event: an Ask button, an explanation button, a box to tell what happened in your own words, and a box to correct something (rename, merge, remove, change type). Only what is needed for that one request is sent to the AI service picked above: the facts of that event (power, duration, number of phases, time of day, how often it has happened, the names of the appliances you have already named) or the sentence you type. No rooms, addresses or personal names are sent unless you type them. With a cloud service this leaves your home. The AI never changes anything by itself: you confirm every name. Off keeps everything local."
+          "ai_ask_events": "Adds AI help to the question about an unknown event: an Ask button, an explanation button, one box where you write in your own words: correct something, name the event, tell what ran and when, or ask a question. Only what is needed for that one request is sent to the AI service picked above: the facts of that event (power, duration, number of phases, time of day, how often it has happened, the names of the appliances you have already named) or the sentence you type. No rooms, addresses or personal names are sent unless you type them. With a cloud service this leaves your home. The AI never changes anything by itself: you confirm every name. Off keeps everything local."
         }
       },
       "report": {
@@ -812,11 +812,8 @@
       "nilm_edit_type_custom": {
         "name": "Appliance other type"
       },
-      "nilm_tell": {
-        "name": "What happened"
-      },
-      "nilm_fix": {
-        "name": "Correct something"
+      "nilm_ask": {
+        "name": "Ask or tell"
       }
     },
     "button": {
@@ -853,16 +850,10 @@
       "nilm_explain_ai": {
         "name": "Why this suggestion?"
       },
-      "nilm_tell_go": {
-        "name": "Tell what happened"
+      "nilm_ask_go": {
+        "name": "Send"
       },
-      "nilm_tell_confirm": {
-        "name": "Name these steps"
-      },
-      "nilm_fix_go": {
-        "name": "Fix it"
-      },
-      "nilm_fix_confirm": {
+      "nilm_ask_confirm": {
         "name": "Do it"
       }
     },

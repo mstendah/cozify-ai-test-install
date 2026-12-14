@@ -69,7 +69,7 @@ const STR = {
     set_features: "Features", set_on: "On", set_off: "Off", set_learn: "Use for learning", set_learn_d: "Learn the appliances from this meter.",
     set_show: "Show in dashboard", set_show_d: "Gives this meter its own tab in the Cozify Energy dashboard.", set_hidden: "Meters not in use", set_unnamed: "Unnamed meter",
     set_rooms: "Rooms", set_rooms_d: "Which devices are in which room", choose_rooms: "Choose rooms",
-    fix_title: "Correct something", fix_hint: "Say what is wrong, e.g. the sauna is really the floor heating", fix_confirm: "Do it", fix_reading: "Reading what you wrote…", fix_rename: "Rename {0} to {1}?", fix_merge: "Merge {0} into {1}?", fix_remove: "Remove {0} and what was learned about it?", fix_change_type: "Change the type of {0} to {1}?", fix_failed: "I could not tell which appliance and what to change. Try again.", fix_done: "Done.", tell_confirm: "Name these steps", tell_title: "Tell what happened", tell_hint: "Say what ran and when, e.g. the dishwasher ran from 13:00 to 13:35", tell_reading: "Reading what you wrote…", tell_waiting: "Waiting for the time window to end, then I will look at it.", tell_proposal: "I found {0} step(s) to name as {1}. Tap to confirm.", tell_blocked: "That cannot be learned from one window.", tell_none: "I found no steps in that window.", tell_failed: "I could not read that. Try again.", tell_done: "Done. Learning has stored it.", q_explain: "Why this suggestion?", q_ai_explains: "Explanation:", q_ask: "Ask your AI service", q_asking: "Asking…", q_ask_failed: "No answer. Try again", q_ai_note: "AI suggestion:", q_else: "Something else…", hints_n: "Hints ({0})",
+    ask_title: "Ask or tell", ask_hint: "Correct something, name the event, say what ran and when, or ask", ask_send: "Send", ask_failed: "I could not tell what that meant. Try again.", ask_done: "Done.", ask_name: "Name this event {1}?", ask_do: "Do it", fix_reading: "Reading what you wrote…", fix_rename: "Rename {0} to {1}?", fix_merge: "Merge {0} into {1}?", fix_remove: "Remove {0} and what was learned about it?", fix_change_type: "Change the type of {0} to {1}?", fix_failed: "I could not tell which appliance and what to change. Try again.", fix_done: "Done.", tell_confirm: "Name these steps", tell_reading: "Reading what you wrote…", tell_waiting: "Waiting for the time window to end, then I will look at it.", tell_proposal: "I found {0} step(s) to name as {1}. Tap to confirm.", tell_blocked: "That cannot be learned from one window.", tell_none: "I found no steps in that window.", tell_failed: "I could not read that. Try again.", tell_done: "Done. Learning has stored it.", q_explain: "Why this suggestion?", q_ai_explains: "Explanation:", q_ask: "Ask your AI service", q_asking: "Asking…", q_ask_failed: "No answer. Try again", q_ai_note: "AI suggestion:", q_else: "Something else…", hints_n: "Hints ({0})",
     settings: "Settings", set_more: "More",
     set_configure: "Change settings", set_configure_d: "House and rooms, household, learning, entity names",
     set_report: "Report a problem", set_report_d: "A finished mail to support",
@@ -128,7 +128,7 @@ const STR = {
     set_features: "Funktioner", set_on: "På", set_off: "Av", set_learn: "Använd för inlärning", set_learn_d: "Lär sig apparaterna från den här mätaren.",
     set_show: "Visa på dashboarden", set_show_d: "Ger mätaren en egen flik i dashboarden Cozify Energy.", set_hidden: "Mätare som inte används", set_unnamed: "Namnlös mätare",
     set_rooms: "Rum", set_rooms_d: "Vilka enheter som finns i vilket rum", choose_rooms: "Välj rum",
-    fix_title: "Rätta något", fix_hint: "Säg vad som är fel, t.ex. bastun är egentligen golvvärmen", fix_confirm: "Gör det", fix_reading: "Läser det du skrev…", fix_rename: "Byta namn på {0} till {1}?", fix_merge: "Slå ihop {0} med {1}?", fix_remove: "Ta bort {0} och det som lärts om den?", fix_change_type: "Ändra typ för {0} till {1}?", fix_failed: "Kunde inte avgöra vilken apparat och vad som ska ändras. Försök igen.", fix_done: "Klart.", tell_confirm: "Namnge dessa steg", tell_title: "Berätta vad som hände", tell_hint: "Säg vad som gick och när, t.ex. diskmaskinen gick 13:00 till 13:35", tell_reading: "Läser det du skrev…", tell_waiting: "Väntar tills tidsfönstret är slut och tittar sedan.", tell_proposal: "Hittade {0} steg att namnge som {1}. Tryck för att bekräfta.", tell_blocked: "Det går inte att lära sig av ett enda fönster.", tell_none: "Hittade inga steg i det fönstret.", tell_failed: "Kunde inte läsa det. Försök igen.", tell_done: "Klart. Inlärningen har sparat det.", q_explain: "Varför detta förslag?", q_ai_explains: "Förklaring:", q_ask: "Fråga din AI-tjänst", q_asking: "Frågar…", q_ask_failed: "Inget svar. Försök igen", q_ai_note: "AI-förslag:", q_else: "Något annat…", hints_n: "Ledtrådar ({0})",
+    ask_title: "Fråga eller berätta", ask_hint: "Rätta något, namnge händelsen, säg vad som gick och när, eller fråga", ask_send: "Skicka", ask_failed: "Jag förstod inte vad du menade. Försök igen.", ask_done: "Klart.", ask_name: "Namnge den här händelsen {1}?", ask_do: "Gör det", fix_reading: "Läser det du skrev…", fix_rename: "Byta namn på {0} till {1}?", fix_merge: "Slå ihop {0} med {1}?", fix_remove: "Ta bort {0} och det som lärts om den?", fix_change_type: "Ändra typ för {0} till {1}?", fix_failed: "Kunde inte avgöra vilken apparat och vad som ska ändras. Försök igen.", fix_done: "Klart.", tell_confirm: "Namnge dessa steg", tell_reading: "Läser det du skrev…", tell_waiting: "Väntar tills tidsfönstret är slut och tittar sedan.", tell_proposal: "Hittade {0} steg att namnge som {1}. Tryck för att bekräfta.", tell_blocked: "Det går inte att lära sig av ett enda fönster.", tell_none: "Hittade inga steg i det fönstret.", tell_failed: "Kunde inte läsa det. Försök igen.", tell_done: "Klart. Inlärningen har sparat det.", q_explain: "Varför detta förslag?", q_ai_explains: "Förklaring:", q_ask: "Fråga din AI-tjänst", q_asking: "Frågar…", q_ask_failed: "Inget svar. Försök igen", q_ai_note: "AI-förslag:", q_else: "Något annat…", hints_n: "Ledtrådar ({0})",
     settings: "Inställningar", set_more: "Mer",
     set_configure: "Ändra inställningar", set_configure_d: "Hus och rum, hushåll, inlärning, entitetsnamn",
     set_report: "Rapportera ett fel", set_report_d: "Ett färdigt mejl till supporten",
@@ -189,7 +189,7 @@ const STR = {
     set_features: "Toiminnot", set_on: "Päällä", set_off: "Pois", set_learn: "Käytä oppimiseen", set_learn_d: "Opettele laitteet tästä mittarista.",
     set_show: "Näytä kojelaudalla", set_show_d: "Antaa mittarille oman välilehden Cozify Energy -kojelaudalla.", set_hidden: "Käyttämättömät mittarit", set_unnamed: "Nimetön mittari",
     set_rooms: "Huoneet", set_rooms_d: "Mitkä laitteet ovat missäkin huoneessa", choose_rooms: "Valitse huoneet",
-    fix_title: "Korjaa jotain", fix_hint: "Kerro mikä on väärin, esim. sauna on oikeasti lattialämmitys", fix_confirm: "Tee se", fix_reading: "Luetaan kirjoittamaasi…", fix_rename: "Nimetäänkö {0} uudelleen: {1}?", fix_merge: "Yhdistetäänkö {0} kohteeseen {1}?", fix_remove: "Poistetaanko {0} ja siitä opittu?", fix_change_type: "Vaihdetaanko laitteen {0} tyypiksi {1}?", fix_failed: "En saanut selvää, mikä laite ja mitä muutetaan. Yritä uudelleen.", fix_done: "Valmis.", tell_confirm: "Nimeä nämä vaiheet", tell_title: "Kerro mitä tapahtui", tell_hint: "Kerro mikä oli päällä ja milloin, esim. astianpesukone kävi 13:00-13:35", tell_reading: "Luetaan kirjoittamaasi…", tell_waiting: "Odotetaan aikaikkunan päättymistä, sitten katsotaan.", tell_proposal: "Löytyi {0} vaihetta nimettäväksi: {1}. Vahvista napauttamalla.", tell_blocked: "Tätä ei voi oppia yhdestä ikkunasta.", tell_none: "Ikkunasta ei löytynyt vaiheita.", tell_failed: "En saanut selvää. Yritä uudelleen.", tell_done: "Valmis. Oppiminen on tallentanut sen.", q_explain: "Miksi tämä ehdotus?", q_ai_explains: "Selitys:", q_ask: "Kysy tekoälypalvelultasi", q_asking: "Kysytään…", q_ask_failed: "Ei vastausta. Yritä uudelleen", q_ai_note: "Tekoälyn ehdotus:", q_else: "Jokin muu…", hints_n: "Vihjeet ({0})",
+    ask_title: "Kysy tai kerro", ask_hint: "Korjaa jotain, nimeä tapahtuma, kerro mikä kävi ja milloin, tai kysy", ask_send: "Lähetä", ask_failed: "En ymmärtänyt mitä tarkoitit. Yritä uudelleen.", ask_done: "Valmis.", ask_name: "Nimetäänkö tämä tapahtuma {1}?", ask_do: "Tee se", fix_reading: "Luetaan kirjoittamaasi…", fix_rename: "Nimetäänkö {0} uudelleen: {1}?", fix_merge: "Yhdistetäänkö {0} kohteeseen {1}?", fix_remove: "Poistetaanko {0} ja siitä opittu?", fix_change_type: "Vaihdetaanko laitteen {0} tyypiksi {1}?", fix_failed: "En saanut selvää, mikä laite ja mitä muutetaan. Yritä uudelleen.", fix_done: "Valmis.", tell_confirm: "Nimeä nämä vaiheet", tell_reading: "Luetaan kirjoittamaasi…", tell_waiting: "Odotetaan aikaikkunan päättymistä, sitten katsotaan.", tell_proposal: "Löytyi {0} vaihetta nimettäväksi: {1}. Vahvista napauttamalla.", tell_blocked: "Tätä ei voi oppia yhdestä ikkunasta.", tell_none: "Ikkunasta ei löytynyt vaiheita.", tell_failed: "En saanut selvää. Yritä uudelleen.", tell_done: "Valmis. Oppiminen on tallentanut sen.", q_explain: "Miksi tämä ehdotus?", q_ai_explains: "Selitys:", q_ask: "Kysy tekoälypalvelultasi", q_asking: "Kysytään…", q_ask_failed: "Ei vastausta. Yritä uudelleen", q_ai_note: "Tekoälyn ehdotus:", q_else: "Jokin muu…", hints_n: "Vihjeet ({0})",
     settings: "Asetukset", set_more: "Lisää",
     set_configure: "Muuta asetuksia", set_configure_d: "Talo ja huoneet, kotitalous, oppiminen, entiteettien nimet",
     set_report: "Ilmoita viasta", set_report_d: "Valmis viesti tukeen",
@@ -651,39 +651,33 @@ function luxAppliancesView(m, e, l, hass, sankey) {
       askAi.name = `[[[ return (entity.attributes.ai_state === 'asking') ? ${JSON.stringify(T(l, "q_asking"))} : (entity.attributes.ai_state === 'failed') ? ${JSON.stringify(T(l, "q_ask_failed"))} : ${JSON.stringify(T(l, "q_ask"))}; ]]]`;
       naming.push({ type: "conditional", conditions: [ask, { condition: "state", entity: e.nilm_ask_ai, state_not: "unavailable" }], card: askAi });
     }
-    // Tell what happened: a sentence with a time in it; learning (not the AI) checks the window and proposes
-    if (e.nilm_tell && e.nilm_tell_go) {
-      const on = { condition: "state", entity: e.nilm_tell_go, state_not: "unavailable" };
-      naming.push({ type: "conditional", conditions: [on], card: heading(T(l, "tell_title"), "mdi:message-text-outline") });
+    // The one box: a correction, a name, what happened or a question. The AI Task works out which; a change is
+    // shown in plain words and done only by one tap
+    if (e.nilm_ask && e.nilm_ask_go) {
+      const on = { condition: "state", entity: e.nilm_ask_go, state_not: "unavailable" };
+      naming.push({ type: "conditional", conditions: [on], card: heading(T(l, "ask_title"), "mdi:message-text-outline") });
       naming.push({ type: "conditional", conditions: [on], card: { type: "entities", show_header_toggle: false,
-        entities: [{ entity: e.nilm_tell, name: T(l, "tell_hint") }] } });
-      naming.push({ type: "conditional", conditions: [on], card: luxButton({ name: T(l, "tell_title"), icon: "mdi:send", rgb: "186,104,200", tap_action: press(e.nilm_tell_go) }) });
-      naming.push({ type: "conditional", conditions: [on, { condition: "state", entity: pick, attribute: "tell_state", state_not: "idle" }],
+        entities: [{ entity: e.nilm_ask, name: T(l, "ask_hint") }] } });
+      naming.push({ type: "conditional", conditions: [on], card: luxButton({ name: T(l, "ask_send"), icon: "mdi:send", rgb: "186,104,200", tap_action: press(e.nilm_ask_go) }) });
+      naming.push({ type: "conditional", conditions: [on, { condition: "state", entity: pick, attribute: "ask_state", state_not: "idle" }],
         card: luxPanel({ entity: pick, update: [pick], rgbJs: "AMBER", htmlJs: `
-          const x = entity.attributes, k = 'tell_' + x.tell_state;
-          const t = ${JSON.stringify({ tell_reading: T(l, "tell_reading"), tell_waiting: T(l, "tell_waiting"), tell_proposal: T(l, "tell_proposal"),
-            tell_blocked: T(l, "tell_blocked"), tell_none: T(l, "tell_none"), tell_failed: T(l, "tell_failed"), tell_done: T(l, "tell_done") })}[k] || '';
-          return '<div>' + ${ESC_JS}(t.replace('{0}', x.tell_count).replace('{1}', (x.tell_names || []).join(', '))) + '</div>' +
-            (x.tell_advice ? '<div style="padding-top:6px">' + ${ESC_JS}(x.tell_advice) + '</div>' : '');` }) });
-      if (e.nilm_tell_confirm) naming.push({ type: "conditional", conditions: [on, { condition: "state", entity: e.nilm_tell_confirm, state_not: "unavailable" }],
-        card: luxButton({ name: T(l, "tell_confirm"), icon: "mdi:check", rgb: "102,187,106", tap_action: press(e.nilm_tell_confirm) }) });
-    }
-    // Correct something: a sentence becomes one proposed action on an existing appliance; only a tap applies it
-    if (e.nilm_fix && e.nilm_fix_go) {
-      const on = { condition: "state", entity: e.nilm_fix_go, state_not: "unavailable" };
-      naming.push({ type: "conditional", conditions: [on], card: heading(T(l, "fix_title"), "mdi:message-cog-outline") });
-      naming.push({ type: "conditional", conditions: [on], card: { type: "entities", show_header_toggle: false,
-        entities: [{ entity: e.nilm_fix, name: T(l, "fix_hint") }] } });
-      naming.push({ type: "conditional", conditions: [on], card: luxButton({ name: T(l, "fix_title"), icon: "mdi:send", rgb: "186,104,200", tap_action: press(e.nilm_fix_go) }) });
-      naming.push({ type: "conditional", conditions: [on, { condition: "state", entity: pick, attribute: "fix_state", state_not: "idle" }],
-        card: luxPanel({ entity: pick, update: [pick], rgbJs: "AMBER", htmlJs: `
-          const x = entity.attributes, s = x.fix_state;
-          const T2 = ${JSON.stringify({ rename: T(l, "fix_rename"), merge: T(l, "fix_merge"), remove: T(l, "fix_remove"), change_type: T(l, "fix_change_type"),
-            reading: T(l, "fix_reading"), failed: T(l, "fix_failed"), done: T(l, "fix_done") })};
-          const key = s === 'proposal' ? (x.fix_action === 'rename' && x.fix_merge ? 'merge' : x.fix_action) : s;
-          return '<div>' + ${ESC_JS}((T2[key] || '').replace('{0}', x.fix_appliance || '').replace('{1}', x.fix_new || '')) + '</div>';` }) });
-      if (e.nilm_fix_confirm) naming.push({ type: "conditional", conditions: [on, { condition: "state", entity: e.nilm_fix_confirm, state_not: "unavailable" }],
-        card: luxButton({ name: T(l, "fix_confirm"), icon: "mdi:check", rgb: "102,187,106", tap_action: press(e.nilm_fix_confirm) }) });
+          const x = entity.attributes.ask || {};
+          const D = ${JSON.stringify({ reading: T(l, "tell_reading"), failed: T(l, "ask_failed"), done: T(l, "ask_done"),
+            waiting: T(l, "tell_waiting"), blocked: T(l, "tell_blocked"), none: T(l, "tell_none"),
+            tell_proposal: T(l, "tell_proposal"), name_proposal: T(l, "ask_name"),
+            rename: T(l, "fix_rename"), merge: T(l, "fix_merge"), remove: T(l, "fix_remove"), change_type: T(l, "fix_change_type") })};
+          let t;
+          if (x.state === 'answer') t = x.answer || '';
+          else if (x.state === 'proposal') {
+            t = x.kind === 'fix' ? D[x.action === 'rename' && x.merge ? 'merge' : x.action]
+              : x.kind === 'tell' ? D.tell_proposal : D.name_proposal;
+          } else if (x.state === 'done') t = D.done;
+          else t = D[x.state] || '';
+          t = (t || '').replace('{0}', x.kind === 'tell' ? x.count : (x.a || '')).replace('{1}', x.kind === 'tell' ? (x.a || '') : (x.b || ''));
+          return '<div>' + ${ESC_JS}(t) + '</div>' +
+            (x.advice ? '<div style="padding-top:6px">' + ${ESC_JS}(x.advice) + '</div>' : '');` }) });
+      if (e.nilm_ask_confirm) naming.push({ type: "conditional", conditions: [on, { condition: "state", entity: e.nilm_ask_confirm, state_not: "unavailable" }],
+        card: luxButton({ name: T(l, "ask_do"), icon: "mdi:check", rgb: "102,187,106", tap_action: press(e.nilm_ask_confirm) }) });
     }
     if (e.nilm_explain_ai) {
       const why = luxButton({ name: T(l, "q_explain"), icon: "mdi:help-circle-outline", rgb: "186,104,200", tap_action: press(e.nilm_explain_ai) });

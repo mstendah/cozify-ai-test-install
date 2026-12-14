@@ -399,7 +399,7 @@
           "appliance_exclude_entities": "Esimerkiksi toinen koko talon mittari, joka peittäisi kaiken.",
           "ai_task_entity": "Valitse Home Assistantin AI Task, joka auttaa ymmärtämään kuvaamasi laitteet. Palvelulle lähtee vain laitteesta kirjoittamasi teksti (nimi, merkki, malli, teksti), kerran, kun tallennat kuvauksen, ei muuta. Pilvipalvelun kanssa ne lähtevät kodistasi. Jätä tyhjäksi, niin kaikki pysyy paikallisena.",
           "appliance_shared_library": "Kun tämä on päällä ja Cozify on julkaissut jaetun kirjaston, muiden kotien laitteiden tunnisteiden tiedosto luetaan Cozifyn GitHub-arkistosta noin kerran vuorokaudessa. Kotisi tietoja ei lähetetä, vain tiedosto haetaan. Tietoja käytetään sisäänrakennetun kirjaston jälkeen eikä ne koskaan korvaa sitä. Pois päältä kaikki pysyy paikallisena.",
-          "ai_ask_events": "Lisää tekoälyapua tuntemattoman tapahtuman kysymykseen: Kysy-painikkeen, selityspainikkeen, kentän, johon kerrot omin sanoin mitä tapahtui, ja kentän korjauksille (nimeäminen, yhdistäminen, poisto, tyypin vaihto). Yllä valitulle tekoälypalvelulle lähetetään vain se, mitä kyseinen pyyntö tarvitsee: tapahtuman tiedot (teho, kesto, vaiheiden määrä, vuorokaudenaika, kuinka usein se on tapahtunut, jo nimeämiesi laitteiden nimet) tai kirjoittamasi lause. Huoneita, osoitteita tai henkilönimiä ei lähetetä, ellet kirjoita niitä itse. Pilvipalvelussa tämä poistuu kodistasi. Tekoäly ei muuta mitään itse: vahvistat jokaisen nimen. Pois päältä kaikki pysyy paikallisena."
+          "ai_ask_events": "Lisää tekoälyapua tuntemattoman tapahtuman kysymykseen: Kysy-painikkeen, selityspainikkeen, kentän, johon kirjoitat omin sanoin: korjaa jotain, nimeä tapahtuma, kerro mikä kävi ja milloin tai kysy. Yllä valitulle tekoälypalvelulle lähetetään vain se, mitä kyseinen pyyntö tarvitsee: tapahtuman tiedot (teho, kesto, vaiheiden määrä, vuorokaudenaika, kuinka usein se on tapahtunut, jo nimeämiesi laitteiden nimet) tai kirjoittamasi lause. Huoneita, osoitteita tai henkilönimiä ei lähetetä, ellet kirjoita niitä itse. Pilvipalvelussa tämä poistuu kodistasi. Tekoäly ei muuta mitään itse: vahvistat jokaisen nimen. Pois päältä kaikki pysyy paikallisena."
         }
       },
       "report": {
@@ -812,11 +812,8 @@
       "nilm_edit_type_custom": {
         "name": "Laitteen muu tyyppi"
       },
-      "nilm_tell": {
-        "name": "Mitä tapahtui"
-      },
-      "nilm_fix": {
-        "name": "Korjaa jotain"
+      "nilm_ask": {
+        "name": "Kysy tai kerro"
       }
     },
     "button": {
@@ -853,16 +850,10 @@
       "nilm_explain_ai": {
         "name": "Miksi tämä ehdotus?"
       },
-      "nilm_tell_go": {
-        "name": "Kerro mitä tapahtui"
+      "nilm_ask_go": {
+        "name": "Lähetä"
       },
-      "nilm_tell_confirm": {
-        "name": "Nimeä nämä vaiheet"
-      },
-      "nilm_fix_go": {
-        "name": "Korjaa"
-      },
-      "nilm_fix_confirm": {
+      "nilm_ask_confirm": {
         "name": "Tee se"
       }
     },

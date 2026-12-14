@@ -399,7 +399,7 @@
           "appliance_exclude_entities": "Till exempel en andra mätare för hela huset, som annars skulle dölja allt.",
           "ai_task_entity": "Välj en AI Task från Home Assistant som hjälper till att förstå apparaterna du beskriver. Bara orden du skriver om en apparat (namn, märke, modell, text) skickas till tjänsten, en gång när du sparar beskrivningen, inget annat. Med en molntjänst lämnar de ditt hem. Lämna tomt för att hålla allt lokalt.",
           "appliance_shared_library": "När det är påslaget, och så snart Cozify har publicerat ett delat bibliotek, läser integrationen en fil med apparatsignaturer från andra hem från Cozifys arkiv på GitHub ungefär en gång per dygn. Inget om ditt hem skickas, filen hämtas bara. Posterna används efter det inbyggda biblioteket och ersätter det aldrig. Av håller allt lokalt.",
-          "ai_ask_events": "Lägger till AI-hjälp vid frågan om en okänd händelse: en Fråga-knapp, en förklaringsknapp, en ruta där du berättar vad som hände med egna ord och en ruta för att rätta något (byta namn, slå ihop, ta bort, ändra typ). Bara det som behövs för just den begäran skickas till AI-tjänsten som valts ovan: fakta om händelsen (effekt, varaktighet, antal faser, tid på dygnet, hur ofta det har hänt, namnen på apparater du redan har namngett) eller meningen du skriver. Inga rum, adresser eller personnamn skickas om du inte skriver dem själv. Med en molntjänst lämnar detta ditt hem. AI ändrar aldrig något själv: du bekräftar varje namn. Av betyder att allt stannar lokalt."
+          "ai_ask_events": "Lägger till AI-hjälp vid frågan om en okänd händelse: en Fråga-knapp, en förklaringsknapp, en ruta där du skriver med egna ord: rätta något, namnge händelsen, berätta vad som gick och när, eller ställ en fråga. Bara det som behövs för just den begäran skickas till AI-tjänsten som valts ovan: fakta om händelsen (effekt, varaktighet, antal faser, tid på dygnet, hur ofta det har hänt, namnen på apparater du redan har namngett) eller meningen du skriver. Inga rum, adresser eller personnamn skickas om du inte skriver dem själv. Med en molntjänst lämnar detta ditt hem. AI ändrar aldrig något själv: du bekräftar varje namn. Av betyder att allt stannar lokalt."
         }
       },
       "report": {
@@ -812,11 +812,8 @@
       "nilm_edit_type_custom": {
         "name": "Apparatens andra typ"
       },
-      "nilm_tell": {
-        "name": "Vad hände"
-      },
-      "nilm_fix": {
-        "name": "Rätta något"
+      "nilm_ask": {
+        "name": "Fråga eller berätta"
       }
     },
     "button": {
@@ -853,16 +850,10 @@
       "nilm_explain_ai": {
         "name": "Varför detta förslag?"
       },
-      "nilm_tell_go": {
-        "name": "Berätta vad som hände"
+      "nilm_ask_go": {
+        "name": "Skicka"
       },
-      "nilm_tell_confirm": {
-        "name": "Namnge dessa steg"
-      },
-      "nilm_fix_go": {
-        "name": "Rätta"
-      },
-      "nilm_fix_confirm": {
+      "nilm_ask_confirm": {
         "name": "Gör det"
       }
     },
