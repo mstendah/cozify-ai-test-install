@@ -1332,6 +1332,7 @@ class NilmRuntime:
             return
         self.fix = {"state": "idle", "action": None}
         self.tell = {"state": "idle", "assign": [], "names": [], "advice": ""}
+        self.ask_text = ""                      # the box empties when the sentence is sent, like a chat
         self.ask = {"state": "reading", "kind": None, "answer": "", "name": ""}
         self._write_naming()
         ev = self.unknown_event(self.naming.get("cycle_id"))
@@ -1341,6 +1342,7 @@ class NilmRuntime:
         got = await ask_mod.async_parse(self.hass, self.entry.options.get(AI_ENTITY), text,
                                         sorted(self.appliances()), facts)
         if got is None:
+            self.ask_text = text                # keep the sentence so that it can be sent again
             self.ask = {"state": "failed", "kind": None, "answer": "", "name": ""}
         elif got["kind"] == "answer":
             self.ask = {"state": "answer", "kind": "answer", "answer": got["answer"], "name": ""}

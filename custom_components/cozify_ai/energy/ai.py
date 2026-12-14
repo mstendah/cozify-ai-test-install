@@ -91,6 +91,13 @@ MAX_NOTE = 240
 MAX_SUGGESTIONS = 3
 
 
+def short_text(text: str, sentences: int = 2, limit: int = 260) -> str:
+    """A plain answer cut to its first sentences and a length, no markup or line breaks."""
+    text = " ".join(re.sub(r"[<>`]", "", text).split())
+    parts = re.split(r"(?<=[.!?])\s+", text)
+    return " ".join(parts[:sentences])[:limit].rstrip()
+
+
 def event_facts(ev: dict, named: list[str], hour: int, guesses: list[dict] | None = None) -> dict:
     """The facts about one unknown event that may leave Home Assistant: nothing else is ever added.
     `guesses` are what the built-in learning thinks, with its scores: the AI weighs them, it does not replace them."""
@@ -140,7 +147,7 @@ def clean_suggestions(data: Any, allowed: list[str]) -> dict:
     out["names"] = out["names"][:MAX_SUGGESTIONS]
     note = data.get("note")
     if isinstance(note, str):
-        out["note"] = " ".join(re.sub(r"[<>`]", "", note).split())[:MAX_NOTE]
+        out["note"] = short_text(note, 2, MAX_NOTE)
     return out
 
 
@@ -189,4 +196,4 @@ async def async_explain(hass, entity_id: str | None, facts: dict) -> str:
     text = ((result or {}).get("data") or {}).get("explanation")
     if not isinstance(text, str):
         return ""
-    return " ".join(re.sub(r"[<>`]", "", text).split())[:2 * MAX_NOTE]
+    return short_text(text, 2, 2 * MAX_NOTE)

@@ -18,6 +18,7 @@ from typing import Any
 from homeassistant.util import dt as dt_util
 
 from . import fix, tell
+from .ai import short_text
 from .appliance_types import TYPE_KEYS
 
 _LOGGER = logging.getLogger(__name__)
@@ -78,7 +79,7 @@ def _instructions(sentence: str, appliances: list[str], event: dict | None, now)
 
 
 def _plain(value: Any, limit: int) -> str:
-    return " ".join(re.sub(r"[<>`]", "", value).split())[:limit] if isinstance(value, str) else ""
+    return short_text(value, 2, limit) if isinstance(value, str) else ""
 
 
 def clean(data: Any, appliances: list[str], has_event: bool, now) -> dict | None:

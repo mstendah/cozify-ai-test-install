@@ -1068,8 +1068,6 @@ class CozifyEventCard extends HTMLElement {
       const choices = (x.choices || []).map((n, i) => [n, c.entities.choices[i]]).filter(([, id]) => id);
       html = `<div class="frame amber"><div class="head">${esc(day)} ${p(d.getHours())}:${p(d.getMinutes())} ${esc(L.started)} <b class="kw">${kw} kW</b> ${esc(L.for)} <b>${mins} ${esc(L.min)}</b> <span class="muted">(${esc(ph)})</span></div>` +
         (x.similar > 1 ? `<div class="muted" style="padding-top:6px">${esc(L.times.replace("{0}", x.similar))}</div>` : "") +
-        (x.ai_note ? `<div style="padding-top:8px"><span class="muted">${esc(L.aiNote)} </span>${esc(x.ai_note)}</div>` : "") +
-        (x.ai_explain ? `<div style="padding-top:8px"><span class="muted">${esc(L.aiExplains)} </span>${esc(x.ai_explain)}</div>` : "") +
         (choices.length ? `<div style="padding-top:10px;font-weight:600">${esc(L.tap)}</div>` : "") +
         choices.map(([n, id], i) => `<button class="opt" data-i="${i}" type="button"><ha-icon icon="mdi:tag-check"></ha-icon>${esc(names[n] || n)}</button>`).join("") +
         (x.waiting ? `<div class="muted" style="padding-top:8px">${esc(L.waiting.replace("{0}", x.waiting))}</div>` : "") + `</div>`;
@@ -1188,6 +1186,9 @@ class CozifyAskCard extends HTMLElement {
     let html = "";
     if (this._sending || state === "reading" || asking) {
       html = `<div class="bubble"><span class="dots"><span></span><span></span><span></span></span></div>`;
+    } else if (state === "idle" && pick && (pick.attributes.ai_note || pick.attributes.ai_explain)) {
+      const note = pick.attributes.ai_note, why = pick.attributes.ai_explain;
+      html = `<div class="bubble">` + (note ? `<div>${esc(note)}</div>` : "") + (why ? `<div class="note">${esc(why)}</div>` : "") + `</div>`;
     } else if (state !== "idle") {
       let t;
       if (state === "answer") t = x.answer || "";
