@@ -52,7 +52,7 @@ def _structure(appliances: list[str]) -> dict:
                 "selector": {"text": {}}},
         "answer": {"description": "question or other: the reply. name_event: one short sentence with any condition or "
                                   "doubt the owner voiced and what the facts say about it. Written to the owner "
-                                  "as 'you', one to three plain sentences, using only the facts given; if a fact "
+                                  "as 'you', at most two short plain sentences, using only the facts given; if a fact "
                                   "that is needed is not given, say which.", "required": False,
                    "selector": {"text": {}}},
     }

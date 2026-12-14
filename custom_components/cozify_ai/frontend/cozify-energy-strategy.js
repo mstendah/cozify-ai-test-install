@@ -644,39 +644,27 @@ function luxAppliancesView(m, e, l, hass, sankey) {
       card.styles.name.push({ "white-space": "normal" }, { "text-align": "left" });
       return card;
     };
-    // Ask your own AI service (opt-in): the button exists only while it is switched on, and says what it is doing
-    if (e.nilm_ask_ai) {
-      const askAi = luxButton({ entity: pick, icon: "mdi:creation", rgb: "186,104,200", tap_action: press(e.nilm_ask_ai),
-        nameJs: `(entity.attributes.ai_state === 'asking') ? '${T(l, "q_asking")}' : (entity.attributes.ai_state === 'failed') ? '${T(l, "q_ask_failed")}' : '${T(l, "q_ask")}'` });
-      askAi.name = `[[[ return (entity.attributes.ai_state === 'asking') ? ${JSON.stringify(T(l, "q_asking"))} : (entity.attributes.ai_state === 'failed') ? ${JSON.stringify(T(l, "q_ask_failed"))} : ${JSON.stringify(T(l, "q_ask"))}; ]]]`;
-      naming.push({ type: "conditional", conditions: [ask, { condition: "state", entity: e.nilm_ask_ai, state_not: "unavailable" }], card: askAi });
-    }
+    const choices = [0, 1, 2].filter((i) => e["nilm_choice_" + (i + 1)]).map(choice);
+    if (choices.length) naming.push({ type: "conditional", conditions: [ask],
+      card: { type: "grid", columns: 1, square: false, cards: choices } });
     // The one box: a correction, a name, what happened or a question. The AI Task works out which; a change is
     // shown in plain words and done only by one tap
     if (e.nilm_ask && e.nilm_ask_go) {
       const on = { condition: "state", entity: e.nilm_ask_go, state_not: "unavailable" };
-      naming.push({ type: "conditional", conditions: [on], card: heading(T(l, "ask_title"), "mdi:message-text-outline") });
       naming.push({ type: "conditional", conditions: [on], card: {
-        type: `custom:${TYPE}-ask-card`, entities: { text: e.nilm_ask, go: e.nilm_ask_go, confirm: e.nilm_ask_confirm, pick },
-        labels: { hint: T(l, "ask_hint"), send: T(l, "ask_send"), do: T(l, "ask_do"), uses: T(l, "ask_uses"),
+        type: `custom:${TYPE}-ask-card`, entities: { text: e.nilm_ask, go: e.nilm_ask_go, confirm: e.nilm_ask_confirm, suggest: e.nilm_ask_ai, explain: e.nilm_explain_ai, pick },
+        labels: { suggest: T(l, "q_ask"), asking: T(l, "q_asking"), explain: T(l, "q_explain"), hint: T(l, "ask_hint"), send: T(l, "ask_send"), do: T(l, "ask_do"), uses: T(l, "ask_uses"),
           reading: T(l, "tell_reading"), failed: T(l, "ask_failed"), done: T(l, "ask_done"), waiting: T(l, "tell_waiting"),
           blocked: T(l, "tell_blocked"), none: T(l, "tell_none"), tell_proposal: T(l, "tell_proposal"), name_proposal: T(l, "ask_name"),
           rename: T(l, "fix_rename"), merge: T(l, "fix_merge"), remove: T(l, "fix_remove"), change_type: T(l, "fix_change_type") },
         grid_options: { columns: "full", rows: "auto" } } });
     }
-    if (e.nilm_explain_ai) {
-      const why = luxButton({ name: T(l, "q_explain"), icon: "mdi:help-circle-outline", rgb: "186,104,200", tap_action: press(e.nilm_explain_ai) });
-      naming.push({ type: "conditional", conditions: [ask, { condition: "state", entity: e.nilm_explain_ai, state_not: "unavailable" }], card: why });
-    }
-    const choices = [0, 1, 2].filter((i) => e["nilm_choice_" + (i + 1)]).map(choice);
-    if (choices.length) naming.push({ type: "conditional", conditions: [ask],
-      card: { type: "grid", columns: 1, square: false, cards: choices } });
     // Something else: one button; it opens the name field of the question (more-info of the text), the other
     // fields (make, model, type) are on the appliance's card once it is named. Save appears when a name is typed.
     const other = luxButton({ entity: e.nilm_name, icon: "mdi:pencil-plus-outline", rgb: "77,182,172", tap_action: { action: "more-info" },
       nameJs: `(entity && entity.state && entity.state !== 'unknown' && entity.state !== 'unavailable') ? entity.state : '${T(l, "q_else")}'` });
     other.name = `[[[ return ${ESC_JS}((entity && entity.state && entity.state !== 'unknown' && entity.state !== 'unavailable') ? entity.state : '${T(l, "q_else")}'); ]]]`;
-    naming.push({ type: "conditional", conditions: [ask], card: other });
+    naming.push({ type: "conditional", conditions: [ask, ...(e.nilm_ask_go ? [{ condition: "state", entity: e.nilm_ask_go, state: "unavailable" }] : [])], card: other });
     naming.push({ type: "conditional", conditions: [ask, { condition: "state", entity: e.nilm_name, state_not: "" }],
       card: luxButton({ name: T(l, "q_save"), icon: "mdi:content-save", rgb: "77,182,172", tap_action: press(e.nilm_label) }) });
     naming.push({ type: "conditional", conditions: [ask], card: { type: "grid", columns: 2, square: false, cards: [
@@ -1071,18 +1059,23 @@ class CozifyAskCard extends HTMLElement {
     this._root = this.attachShadow({ mode: "open" });
     this._root.innerHTML = `<style>
       :host { display: block; }
-      .box { border-radius: 24px; padding: 6px 6px 6px 18px; display: flex; align-items: flex-end; gap: 8px;
+      .box { border-radius: 22px; padding: 8px 8px 8px 16px; min-height: 64px; box-sizing: border-box; display: flex; align-items: flex-end; gap: 8px;
         background: linear-gradient(135deg, rgba(186,104,200,0.14), rgba(186,104,200,0.03));
         border: 1px solid rgba(186,104,200,0.45); box-shadow: 0 0 16px rgba(186,104,200,0.18); transition: box-shadow .2s, border-color .2s; }
       .box:focus-within { border-color: rgba(186,104,200,0.9); box-shadow: 0 0 22px rgba(186,104,200,0.4); }
       textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--primary-text-color);
-        font: inherit; font-size: 15px; line-height: 1.4; padding: 10px 0; max-height: 120px; overflow-y: auto; }
+        font: inherit; font-size: 15px; line-height: 1.4; padding: 8px 0; min-height: 48px; max-height: 160px; overflow-y: auto; box-sizing: border-box; }
       textarea::placeholder { color: var(--secondary-text-color); opacity: .8; }
       button.send { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer; color: #fff;
         background: linear-gradient(135deg, #ba68c8, #7e57c2); box-shadow: 0 0 12px rgba(186,104,200,0.5); display: grid; place-items: center; }
       button.send:disabled { opacity: .35; cursor: default; box-shadow: none; }
       button.send ha-icon { --mdc-icon-size: 22px; }
-      .uses { font-size: 12px; color: var(--secondary-text-color); padding: 6px 14px 0; display: flex; align-items: center; gap: 4px; }
+      .foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 2px 0; }
+      .chip { border: 1px solid rgba(186,104,200,0.5); background: rgba(186,104,200,0.1); color: var(--primary-text-color); border-radius: 16px;
+        padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+      .chip ha-icon { --mdc-icon-size: 16px; color: #ba68c8; }
+      .chip:active { transform: scale(.97); }
+      .uses { margin-left: auto; font-size: 12px; color: var(--secondary-text-color); display: inline-flex; align-items: center; gap: 4px; }
       .uses ha-icon { --mdc-icon-size: 14px; color: #ba68c8; }
       .bubble { margin-top: 10px; border-radius: 20px; padding: 12px 16px; font-size: 14px; line-height: 1.45; white-space: normal;
         overflow-wrap: break-word; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.14); }
@@ -1096,8 +1089,8 @@ class CozifyAskCard extends HTMLElement {
         background: linear-gradient(135deg, rgba(102,187,106,0.3), rgba(102,187,106,0.06)); border: 1px solid rgba(102,187,106,0.6); box-shadow: 0 0 14px rgba(102,187,106,0.25); }
       button.do:active, button.send:active { transform: scale(.97); }
     </style>
-    <div class="box"><textarea rows="1"></textarea><button class="send" type="button"><ha-icon icon="mdi:arrow-up"></ha-icon></button></div>
-    <div class="uses"></div><div class="out"></div>`;
+    <div class="box"><textarea rows="2"></textarea><button class="send" type="button"><ha-icon icon="mdi:arrow-up"></ha-icon></button></div>
+    <div class="foot"><span class="chips"></span><span class="uses"></span></div><div class="out"></div>`;
     this._ta = this._root.querySelector("textarea");
     this._btn = this._root.querySelector("button.send");
     this._ta.placeholder = this._c.labels.hint;
@@ -1108,7 +1101,12 @@ class CozifyAskCard extends HTMLElement {
     this._btn.addEventListener("click", () => this._send());
     this._btn.setAttribute("aria-label", this._c.labels.send);
   }
-  _grow() { this._ta.style.height = "auto"; this._ta.style.height = Math.min(this._ta.scrollHeight, 120) + "px"; }
+  _grow() {
+    const ta = this._ta;
+    ta.style.height = "auto";
+    ta.style.height = Math.min(Math.max(ta.scrollHeight, 48), 160) + "px";
+    requestAnimationFrame(() => { ta.style.height = "auto"; ta.style.height = Math.min(Math.max(ta.scrollHeight, 48), 160) + "px"; });
+  }
   async _send() {
     const v = this._ta.value.trim();
     if (!v || !this._hass) return;
@@ -1130,13 +1128,29 @@ class CozifyAskCard extends HTMLElement {
     const typed = (h.states[c.entities.text] || {}).state || "";
     if (this._root.activeElement !== this._ta && this._ta.value !== typed && !this._sending) { this._ta.value = typed === "unknown" ? "" : typed; this._grow(); }
     this._btn.disabled = !this._ta.value.trim();
-    this._root.querySelector(".uses").innerHTML = aiName ? `<ha-icon icon="mdi:creation"></ha-icon>` : "";
-    if (aiName) this._root.querySelector(".uses").append(L.uses.replace("{0}", aiName));
+    const uses = this._root.querySelector(".uses");
+    uses.innerHTML = aiName ? `<ha-icon icon="mdi:creation"></ha-icon>` : "";
+    if (aiName) uses.append(aiName);
+    uses.title = aiName ? L.uses.replace("{0}", aiName) : "";
+    const chips = this._root.querySelector(".chips"), asking = pick && pick.attributes.ai_state === "asking";
+    const want = [["suggest", "mdi:creation", asking ? L.asking : L.suggest], ["explain", "mdi:help-circle-outline", L.explain]]
+      .filter(([k]) => c.entities[k] && h.states[c.entities[k]] && h.states[c.entities[k]].state !== "unavailable");
+    const key = JSON.stringify(want);
+    if (chips.dataset.k !== key) {
+      chips.dataset.k = key;
+      chips.innerHTML = "";
+      want.forEach(([k, icon, label]) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "chip"; b.innerHTML = `<ha-icon icon="${icon}"></ha-icon>`; b.append(label);
+        b.addEventListener("click", () => h.callService("button", "press", { entity_id: c.entities[k] }));
+        chips.append(b);
+      });
+    }
     const out = this._root.querySelector(".out");
     const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (ch) => "&#" + ch.charCodeAt(0) + ";");
     const state = x.state || "idle";
     let html = "";
-    if (this._sending || state === "reading") {
+    if (this._sending || state === "reading" || asking) {
       html = `<div class="bubble"><span class="dots"><span></span><span></span><span></span></span></div>`;
     } else if (state !== "idle") {
       let t;
