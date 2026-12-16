@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS series (
 CREATE TABLE IF NOT EXISTS peaks (entity TEXT PRIMARY KEY, peak REAL);
 CREATE TABLE IF NOT EXISTS meter_names (entity TEXT PRIMARY KEY, name TEXT);
 CREATE TABLE IF NOT EXISTS wrong (sig_id TEXT, bucket TEXT, PRIMARY KEY (sig_id, bucket));
+CREATE TABLE IF NOT EXISTS not_same (device TEXT, appliance TEXT, PRIMARY KEY (device, appliance));
 CREATE TABLE IF NOT EXISTS twins (a TEXT, b TEXT, PRIMARY KEY (a, b));
 CREATE TABLE IF NOT EXISTS meters (
   entity TEXT PRIMARY KEY, sxx REAL, sxy1 REAL, sxy2 REAL, sxy3 REAL, n INTEGER
@@ -158,13 +159,6 @@ class Store:
         return self.db.execute(
             "SELECT * FROM cycles WHERE status='new' AND end IS NOT NULL ORDER BY start DESC LIMIT ?",
             (limit,)).fetchall()
-
-    @_locked
-    def unknown_between(self, t0: float, t1: float) -> list[sqlite3.Row]:
-        """The unnamed events that started in a time window, oldest first."""
-        return self.db.execute(
-            "SELECT * FROM cycles WHERE status='new' AND end IS NOT NULL AND start BETWEEN ? AND ? ORDER BY start",
-            (t0, t1)).fetchall()
 
     @_locked
     def set_label(self, cid: int, label: str, src: str = "user") -> None:
@@ -314,6 +308,21 @@ class Store:
                             " kwh = kwh + excluded.kwh, cost = COALESCE(cost, 0) + COALESCE(excluded.cost, 0)",
                             (r["day"], new, r["kwh"], r["cost"]))
         self.db.execute("DELETE FROM usage WHERE name=?", (old,))
+        self.db.commit()
+
+    @_locked
+    def not_same(self) -> set[tuple[str, str]]:
+        """Pairs of a measured device and an appliance the user said are different things."""
+        return {(r["device"], r["appliance"]) for r in self.db.execute("SELECT device, appliance FROM not_same")}
+
+    @_locked
+    def add_not_same(self, device: str, appliance: str) -> None:
+        self.db.execute("INSERT OR IGNORE INTO not_same VALUES (?,?)", (device, appliance))
+        self.db.commit()
+
+    @_locked
+    def remove_not_same(self, device: str, appliance: str) -> None:
+        self.db.execute("DELETE FROM not_same WHERE device=? AND appliance=?", (device, appliance))
         self.db.commit()
 
     @_locked

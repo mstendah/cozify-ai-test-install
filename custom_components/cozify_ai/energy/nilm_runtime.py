@@ -30,13 +30,9 @@ from .nilm.engine import BIG_W
 from . import describe, household
 from .nilm.history import context_changes, context_state, on_spans, resample, to_float
 from .nilm import series as series_mod
-from .nilm.meters import LATE_WINDOW_S, Meter as DeviceMeter, Meters, TrendTracker, cycle_bucket
+from .nilm.meters import LATE_WINDOW_S, MATCH_WINDOW_S, Meter as DeviceMeter, Meters, TrendTracker, cycle_bucket
 from .nilm.signatures import name_fits
 from .nilm.store import signature_id
-from . import ask as ask_mod
-from . import fix as fix_mod
-from . import tell
-from .ai import AI_ASK, AI_ENTITY, async_explain, async_suggest, event_facts
 from .contribute import async_export
 from .library_sync import community_entries
 from .source import Meter, Price, kwh as to_kwh, watts as to_watts
@@ -149,6 +145,9 @@ SERVICE_LABEL = vol.Schema({
     vol.Optional("category", default="other"): str,
 })
 SERVICE_IGNORE = vol.Schema({vol.Required("cycle_id"): vol.Coerce(int), vol.Optional("entry_id"): cv.string})
+SERVICE_ANSWER_SAME = vol.Schema({
+    vol.Required("device"): cv.string, vol.Required("appliance"): cv.string,
+    vol.Required("answer"): vol.In(["same", "different", "not_sure"]), vol.Optional("entry_id"): cv.string})
 SERVICE_HISTORY = vol.Schema({
     vol.Optional("days", default=7): vol.All(vol.Coerce(int), vol.Range(min=1, max=30)),
     vol.Optional("entry_id"): cv.string,
@@ -224,9 +223,12 @@ class NilmRuntime:
         self._meter_names: dict[str, str] = store.meter_names()
         self.period_rows: dict[str, dict] = {}
         self._same: dict[tuple[str, str], int] = {}
+        self._same_at: dict[tuple[str, str], list[float]] = {}      # when they switched together (the evidence)
+        self._not_same: set[tuple[str, str]] = store.not_same()     # the user said: different things
         self._ready = False
         self.engine.judge = self._judge
         self.engine.library.skip = household.absent_seeds(entry.options)
+        self.engine.library.absent_kinds = household.absent_kinds(entry.options)   # ... also for shared signatures
         self.engine.library.wrong = store.wrong_pairs()
         self.engine.library.add_models(entry.options.get(household.MODELS))     # models the household named
         describe.apply(self.engine.library, entry.options.get(describe.DESCRIBED))  # what the user described
@@ -264,15 +266,6 @@ class NilmRuntime:
         self._reliability_at = 0.0
         self._unreliable_logged: set[str] = set()
         self._skipped: set[int] = set()   # events the user skipped for now
-        self.ai_answers: dict[int, dict] = {}   # event id -> {"names": [...], "note": "..."} from the user's AI Task
-        self.ai_state = "idle"                  # idle, asking, failed (done = an answer exists for the picked event)
-        self.tell_text = ""                     # the sentence typed under "Tell what happened"
-        self.tell = {"state": "idle", "assign": [], "names": [], "advice": ""}   # see tell.py
-        self._tell_timer = None
-        self.fix_text = ""                      # the sentence typed under "Correct something" (fix.py)
-        self.fix = {"state": "idle", "action": None}
-        self.ask_text = ""                      # the one sentence box (ask.py)
-        self.ask = {"state": "idle", "kind": None, "answer": "", "name": ""}   # idle, reading, failed, answer, proposal(name)
 
     # --- masking of loads we already know (e.g. EV chargers) --------------
     def _masked(self, ts: float) -> bool | str:
@@ -283,27 +276,92 @@ class NilmRuntime:
         # a subtracted device (e.g. an EV charger) changed power: its sensor may lag the meter
         return self.meters.changing(ts) or False
 
-    def _namer(self, cyc) -> str | None:
+    @staticmethod
+    def _metered(meters: Meters, cyc) -> str | list[tuple[str, list[float]]] | None:
+        """The measured device that made this step, or the two that switched together, each with its part."""
+        parts = meters.explain(cyc.start, cyc.total_w, cyc.dp)
+        if not parts:
+            return None
+        meters.claim(parts)
+        if len(parts) == 1:
+            return parts[0][0].name
+        return [(m.name, dp) for (m, _, _), dp in zip(parts, Meters.split(parts, cyc.dp))]
+
+    def _namer(self, cyc) -> str | list[tuple[str, list[float]]] | None:
         """A device that measures the same step, else the temperature series this kind of run belongs to."""
-        name = self.meters.match(cyc.start, cyc.total_w)
+        name = self._metered(self.meters, cyc)
+        if isinstance(name, list):
+            return name
         if name:
             # A plug that switches together with an appliance you named is probably in front of it.
             mine = self.engine.library.same_load(cyc)
             if mine is not None and mine[0].name != name and name in self.metered_appliances() \
                     and not self.metered_appliances()[name].role:
                 pair = (name, mine[0].name)
-                self._same[pair] = self._same.get(pair, 0) + 1
-                if self._same[pair] == SAME_HITS:
-                    self.hass.loop.call_soon_threadsafe(self._ask_same, *pair)
+                if pair not in self._not_same:
+                    self._same[pair] = self._same.get(pair, 0) + 1
+                    self._same_at[pair] = (self._same_at.get(pair, []) + [cyc.start])[-SAME_HITS:]
+                    if self._same[pair] == SAME_HITS:
+                        self.hass.loop.call_soon_threadsafe(self._ask_same, *pair)
             return name
         rule = self.series.get(cycle_bucket(cyc.n_phases, cyc.total_w))
         return rule["name"] if rule and rule["name"] not in self._rejected else None
 
     @callback
     def _ask_same(self, device: str, appliance: str) -> None:
-        ir.async_create_issue(self.hass, DOMAIN, f"same_{self.entry.entry_id}_{slugify(device)}", is_fixable=False,
-                              severity=ir.IssueSeverity.WARNING, translation_key="same_appliance",
-                              translation_placeholders={"device": device, "appliance": appliance})
+        """Ask whether a measured device and an appliance the user named are one (a repair, and the phone)."""
+        from .questions import async_ask_same
+        def clock(ts: float) -> str:
+            return dt_util.as_local(dt_util.utc_from_timestamp(ts)).strftime("%d.%m. %H:%M")
+        when = " / ".join(clock(t) for t in self._same_at.get((device, appliance), []))
+        seen = self.seen.get(appliance)
+        async_ask_same(self.hass, self, device, appliance, when, clock(seen["end"]) if seen else "")
+
+    async def async_answer_same(self, device: str, appliance: str, answer: str) -> None:
+        """The user's answer to "is this device the same as this appliance?": same, different or not_sure."""
+        pair = (device, appliance)
+        issue = f"same_{self.entry.entry_id}_{slugify(device)}"
+        if answer == "same":
+            await self.async_rename(device, appliance)         # the two become one, measured exactly
+        elif answer == "different":
+            self._not_same.add(pair)
+            await self.hass.async_add_executor_job(self.store.add_not_same, device, appliance)
+        elif answer == "not_sure":
+            self._same[pair] = 0                                # asked again after more evidence
+            self._same_at.pop(pair, None)
+        else:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="unknown_answer")
+        ir.async_delete_issue(self.hass, DOMAIN, issue)
+
+    def same_facts(self, device: str, appliance: str) -> dict | None:
+        """Only numbers about a measured device and a learned appliance, for the AI (no names, no times)."""
+        meter = self.metered_appliances().get(device)
+        sig = next((s for s in self.engine.library.sigs if s.name == appliance and s.source == "personal"), None)
+        if meter is None or sig is None:
+            return None
+        minutes = round((meter.run_end - meter.run_start) / 60) if meter.runs and meter.run_end > meter.run_start else 0
+        return {
+            "measured": {"peak_w": round(meter.peak, -1), "minutes": minutes or None, "role": meter.role},
+            "learned": {"power_w": round(sig.power_w, -1), "phases": sig.phases,
+                        "minutes_min": round(sig.dur_min_s / 60), "minutes_max": round(min(sig.dur_max_s, 86400) / 60),
+                        "kind": sig.kind or sig.category},
+            "together": len(self._same_at.get((device, appliance), [])),
+        }
+
+    async def async_undo_different(self, device: str, appliance: str) -> None:
+        """Take back a "different" (the AI decided it, or the user did): the pair may be asked about again."""
+        self._not_same.discard((device, appliance))
+        await self.hass.async_add_executor_job(self.store.remove_not_same, device, appliance)
+        self._same[(device, appliance)] = 0
+        self._same_at.pop((device, appliance), None)
+
+    async def async_name_event(self, cycle_id: int, name: str) -> None:
+        """The user's answer to "what was this?" from a notification: the same as the label_cycle action."""
+        if await self.hass.async_add_executor_job(self.store.get_cycle, cycle_id) is None:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="unknown_cycle",
+                                         translation_placeholders={"cycle_id": str(cycle_id)})
+        await self.hass.async_add_executor_job(self.engine.label, cycle_id, name, guess_category(name))
+        await self.async_appliances_changed()
 
     def _sauna_hot(self, cyc) -> bool | None:
         """Whether the sauna is warm or warming as the cycle ends (None: no sauna temperature, or an old cycle)."""
@@ -699,13 +757,9 @@ class NilmRuntime:
             e["similar"] = sum(1 for o in recent if o["phases"] == e["phases"]
                                and abs(o["power_w"] - e["power_w"]) <= 0.2 * e["power_w"])
             got = self.store.get_cycle(e["id"])
-            scored = [(sig.name, sc) for sig, sc in (self.engine.library.match(got[0], top=6) if got else []) if sc >= 0.3][:2]
-            guesses = [n for n, _ in scored]
-            e["guesses"] = [{"name": n, "score": round(sc, 2)} for n, sc in scored]   # what the AI is shown
+            guesses = [sig.name for sig, sc in (self.engine.library.match(got[0], top=6) if got else []) if sc >= 0.3][:2]
             names: list[str] = []
-            ai_names = (self.ai_answers.get(e["id"]) or {}).get("names") or []
-            # learning decides first; the AI's checked names fill what is left, then the appliances you named
-            for n in [e["suggestion"], *guesses, *ai_names, *mine]:
+            for n in [e["suggestion"], *guesses, *mine]:
                 n = self._alias.get(n, n) if n else n
                 if n and n not in names:
                     names.append(n)
@@ -825,7 +879,7 @@ class NilmRuntime:
     def active_estimates(self) -> list:
         """Open on-steps, without those a measured device explains (a charger that just started)."""
         return [(ev, sig, sc) for ev, sig, sc in self.engine.active_estimates()
-                if self.meters.match(ev.ts, abs(ev.total), LATE_WINDOW_S) is None
+                if not self.meters.explain(ev.ts, abs(ev.total), ev.dp, LATE_WINDOW_S)
                 and not (abs(ev.total) >= 1000 and self.meters.charger_busy(ev.ts))]
 
     def _counter_kwh(self, eid: str) -> float | None:
@@ -1171,251 +1225,6 @@ class NilmRuntime:
         self.async_pick(None)
         self.async_auto_pick()
 
-    @property
-    def ai_ask_on(self) -> bool:
-        """The user switched on asking their own AI Task about unknown events (both options, off by default)."""
-        return bool(self.entry.options.get(AI_ASK) and self.entry.options.get(AI_ENTITY))
-
-    @property
-    def ai_name(self) -> str:
-        """The AI service in use, as Home Assistant names it (nothing is assumed about which one it is)."""
-        entity_id = self.entry.options.get(AI_ENTITY) or ""
-        state = self.hass.states.get(entity_id) if entity_id else None
-        return (state.name if state else entity_id) or ""
-
-    def ai_allowed_names(self) -> list[str]:
-        """The names an AI answer may use: the built-in library's and the appliances already named."""
-        names = {sig.name for sig in self.engine.library.sigs if sig.source != "personal" and sig.name}
-        return sorted(names | set(self.appliances()))
-
-    def _facts_for(self, ev: dict) -> dict:
-        """The facts of one event that may leave Home Assistant (ai.event_facts) plus, when chargers are measured
-        and their recent changes reach back to the event, whether a charger changed power near its start."""
-        hour = dt_util.as_local(dt_util.utc_from_timestamp(ev["start"])).hour
-        facts = event_facts(ev, list(self.appliances()), hour, ev.get("guesses"))
-        chargers = [m for m in self.meters.meters.values() if m.role == "charger"]
-        oldest = [min(t for t, _ in m.changes) for m in chargers if m.changes]
-        if chargers and oldest and min(oldest) <= ev["start"]:
-            facts["charger_changed_near_start"] = self.meters.charger_busy(ev["start"])
-        return facts
-
-    async def async_ask_ai(self) -> None:
-        """Ask the user's AI Task what the picked event was; the answer is checked and offered as the usual
-        tap buttons. Only the facts of this one event leave Home Assistant (ai.event_facts)."""
-        cid = self.naming.get("cycle_id")
-        ev = self.unknown_event(cid)
-        if not self.ai_ask_on or ev is None:
-            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="pick_event")
-        if self.ai_state == "asking":
-            return
-        self.ai_state = "asking"
-        self._write_naming()
-        facts = self._facts_for(ev)
-        got = await async_suggest(self.hass, self.entry.options.get(AI_ENTITY), facts, self.ai_allowed_names())
-        if got is None or not (got["names"] or got["note"]):
-            self.ai_state = "failed"
-            self._write_naming()
-            return
-        self.ai_answers[cid] = got
-        self.ai_state = "idle"
-        await self.hass.async_add_executor_job(self.refresh_stats)
-        self._write_naming()
-
-    async def async_tell_go(self) -> None:
-        """Read the typed sentence (the AI Task reads it, tell.py checks it), then look at the stored events of
-        that window and propose what can be learned. A window that has not ended is looked at when it has."""
-        if not self.ai_ask_on or not self.tell_text.strip():
-            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="pick_event")
-        if self.tell["state"] == "reading":
-            return
-        self._set_tell("reading")
-        req = await tell.async_parse(self.hass, self.entry.options.get(AI_ENTITY), self.tell_text)
-        if req is None:
-            self._set_tell("failed")
-            return
-        await self._tell_begin(req)
-
-    async def _tell_begin(self, req: dict) -> None:
-        """A checked request: look at once, or when its window has ended."""
-        self.tell["names"] = req["appliances"]
-        wait = (req["end"] - dt_util.now()).total_seconds() + 20
-        if wait > 0:
-            self._set_tell("waiting")
-            if self._tell_timer:
-                self._tell_timer()
-            self._tell_timer = async_call_later(self.hass, wait, lambda _now: self.hass.async_create_task(
-                self._tell_assess(req)))
-            return
-        await self._tell_assess(req)
-
-    async def _tell_assess(self, req: dict) -> None:
-        self._tell_timer = None
-        rows = await self.hass.async_add_executor_job(
-            self.store.unknown_between, req["start"].timestamp() - 60, req["end"].timestamp() + 60)
-        steps = [{"id": r["id"], "start": r["start"], "end": r["end"],
-                  "power_w": round(abs(r["dp1"]) + abs(r["dp2"]) + abs(r["dp3"])),
-                  "phases": sum(1 for k in ("dp1", "dp2", "dp3")
-                                if abs(r[k]) > 0.25 * max(abs(r["dp1"]), abs(r["dp2"]), abs(r["dp3"]), 1))}
-                 for r in rows]
-        verdict = tell.assess(req, steps)
-        self.tell["assign"] = verdict.get("assign") or []
-        self.tell["facts"] = verdict.get("facts") or {}
-        if verdict["ok"]:
-            self._set_tell("proposal")
-            return
-        self.tell["advice"] = ""
-        self._set_tell("blocked" if verdict["reasons"] != ["no_steps"] else "none")
-        if verdict["reasons"] != ["no_steps"]:
-            self.tell["advice"] = await tell.async_alternative(self.hass, self.entry.options.get(AI_ENTITY), verdict)
-            self._write_naming()
-
-    @callback
-    def _set_tell(self, state: str) -> None:
-        self.tell["state"] = state
-        if state in ("reading", "waiting"):
-            self.tell["advice"] = ""
-        self._write_naming()
-
-    async def async_tell_confirm(self) -> None:
-        """The user said yes to the proposal: name the steps; learning stores them like any named event."""
-        if self.tell["state"] != "proposal" or not self.tell["assign"]:
-            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="pick_event")
-        for cid, name in self.tell["assign"]:
-            if self.unknown_event(cid) is None and await self.hass.async_add_executor_job(
-                    self.store.get_cycle, cid) is None:
-                continue
-            category = self.appliances().get(name) or guess_category(name)
-            await self.hass.async_add_executor_job(self.store.allow, name)
-            await self.hass.async_add_executor_job(self.engine.label, cid, name, category)
-        self.tell = {"state": "done", "assign": [], "names": self.tell["names"], "advice": ""}
-        self.tell_text = ""
-        await self.async_appliances_changed()
-        self._write_naming()
-
-    async def async_fix_go(self) -> None:
-        """Read the typed correction (the AI Task reads it, fix.py checks it) and propose one action."""
-        if not self.ai_ask_on or not self.fix_text.strip():
-            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="pick_appliance")
-        if self.fix["state"] == "reading":
-            return
-        self.fix = {"state": "reading", "action": None}
-        self._write_naming()
-        got = await fix_mod.async_parse(self.hass, self.entry.options.get(AI_ENTITY), self.fix_text,
-                                        sorted(self.appliances()))
-        self.fix = {"state": "proposal" if got else "failed", "action": got}
-        self._write_naming()
-
-    async def async_fix_confirm(self) -> None:
-        """The user said yes: run the same rename, merge, forget or type change as the appliance card."""
-        act = self.fix.get("action")
-        if self.fix["state"] != "proposal" or not act or act["appliance"] not in self.appliances():
-            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="pick_appliance")
-        self.async_pick_edit(act["appliance"])
-        if act["action"] == "rename":
-            self.async_edit(new=act["new_name"])
-            await self.async_edit_apply("rename")
-        elif act["action"] == "change_type":
-            self.async_edit(type=act["type"])
-            await self.async_edit_apply("rename")
-        else:
-            await self.async_edit_apply("forget")
-        self.fix, self.fix_text = {"state": "done", "action": act}, ""
-        self._write_naming()
-
-    async def async_ask_send(self) -> None:
-        """The one box: the AI Task works out what the sentence is (ask.py) and the matching, checked code takes
-        over. A question is answered; anything that changes something waits for one confirm tap."""
-        text = self.ask_text.strip()
-        if not self.ai_ask_on or not text:
-            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="pick_event")
-        if self.ask["state"] == "reading":
-            return
-        self.fix = {"state": "idle", "action": None}
-        self.tell = {"state": "idle", "assign": [], "names": [], "advice": ""}
-        self.ask_text = ""                      # the box empties when the sentence is sent, like a chat
-        self.ask = {"state": "reading", "kind": None, "answer": "", "name": ""}
-        self._write_naming()
-        ev = self.unknown_event(self.naming.get("cycle_id"))
-        facts = None
-        if ev is not None:
-            facts = self._facts_for(ev)
-        got = await ask_mod.async_parse(self.hass, self.entry.options.get(AI_ENTITY), text,
-                                        sorted(self.appliances()), facts)
-        if got is None:
-            self.ask_text = text                # keep the sentence so that it can be sent again
-            self.ask = {"state": "failed", "kind": None, "answer": "", "name": ""}
-        elif got["kind"] == "answer":
-            self.ask = {"state": "answer", "kind": "answer", "answer": got["answer"], "name": ""}
-        elif got["kind"] == "name":
-            self.ask = {"state": "proposal", "kind": "name", "answer": got["note"], "name": got["name"]}
-        elif got["kind"] == "fix":
-            self.fix = {"state": "proposal", "action": got["action"]}
-            self.ask = {"state": "delegated", "kind": "fix", "answer": "", "name": ""}
-        else:
-            self.tell_text = text
-            self.ask = {"state": "delegated", "kind": "tell", "answer": "", "name": ""}
-            self._set_tell("reading")
-            await self._tell_begin(got["request"])
-        self._write_naming()
-
-    def ask_view(self) -> dict:
-        """What the one box shows: a state and the words to fill in, from whichever part is working on it."""
-        kind = self.ask.get("kind")
-        if kind == "fix":
-            act = self.fix.get("action") or {}
-            return {"state": self.fix["state"], "kind": kind, "a": act.get("appliance"),
-                    "b": act.get("new_name") or act.get("type"), "merge": (act.get("new_name") or "") in self.appliances(),
-                    "action": act.get("action")}
-        if kind == "tell":
-            return {"state": self.tell["state"], "kind": kind, "a": ", ".join(self.tell["names"]),
-                    "count": len(self.tell["assign"]), "advice": self.tell["advice"]}
-        return {"state": self.ask["state"], "kind": kind, "answer": self.ask["answer"], "b": self.ask["name"]}
-
-    async def async_ask_confirm(self) -> None:
-        """One tap: do what the proposal says, with the same code as the buttons."""
-        kind = self.ask.get("kind")
-        if self.ask_view()["state"] != "proposal":
-            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="pick_event")
-        if kind == "fix":
-            await self.async_fix_confirm()
-        elif kind == "tell":
-            await self.async_tell_confirm()
-        elif kind == "name":
-            if self.unknown_event(self.naming.get("cycle_id")) is None:
-                raise ServiceValidationError(translation_domain=DOMAIN, translation_key="pick_event")
-            self.naming["name"] = self.ask["name"]
-            known = self.appliances().get(self.ask["name"])
-            if known:
-                self.naming["category"] = known
-            if (self.naming.get("type") or "other") == "other":
-                self.naming["type"] = guess_type(self.ask["name"])
-            await self.async_label_picked()
-        self.ask = {"state": "done", "kind": kind, "answer": "", "name": ""}
-        self.ask_text = ""
-        self._write_naming()
-
-    async def async_explain_ai(self) -> None:
-        """Explain in plain words why learning offers what it offers for the picked event. Read only: the
-        sentence is built from the same facts the learning used and changes nothing."""
-        cid = self.naming.get("cycle_id")
-        ev = self.unknown_event(cid)
-        if not self.ai_ask_on or ev is None:
-            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="pick_event")
-        if self.ai_state == "asking":
-            return
-        self.ai_state = "asking"
-        self._write_naming()
-        facts = self._facts_for(ev)
-        facts["offered_names"] = list(ev.get("choices") or [])
-        text = await async_explain(self.hass, self.entry.options.get(AI_ENTITY), facts)
-        if not text:
-            self.ai_state = "failed"
-            self._write_naming()
-            return
-        self.ai_answers.setdefault(cid, {"names": [], "note": ""})["explain"] = text
-        self.ai_state = "idle"
-        self._write_naming()
-
     @callback
     def async_set_naming(self, **changes) -> None:
         self.naming = {**self.naming, **changes}
@@ -1701,6 +1510,9 @@ class NilmRuntime:
             known = res.status in ("auto", "labelled")
             if not self._is_duplicate() and (known or self._announce_unknown(payload)):
                 self.hass.bus.async_fire(EVENT_DETECTED if known else EVENT_UNKNOWN, payload)
+                if not known:
+                    from .questions import async_ask_name
+                    async_ask_name(self.hass, self, payload)
         if results or self._energy_day != dt_util.now().date().isoformat():
             await self.hass.async_add_executor_job(self.refresh_energy)
         if results or _now() - self._stats_at > 60:
@@ -2256,8 +2068,10 @@ class NilmRuntime:
             chunk_start = start
             while chunk_start < end:
                 chunk_end = min(chunk_start + timedelta(days=1), end)
-                states = await self._async_states(chunk_start, chunk_end,
-                                                  power + export + reactive + list(scales))
+                # The measured devices' readings a matching window past the day, for steps at its end.
+                states = await self._async_states(chunk_start, chunk_end + timedelta(seconds=MATCH_WINDOW_S),
+                                                  power + export + reactive + list(scales)
+                                                  + self._history_meter_ids())
                 await self.hass.async_add_executor_job(
                     self._replay_chunk, engine, states, power, export, reactive,
                     chunk_start.timestamp(), chunk_end.timestamp(), step, summary, groups, scales)
@@ -2335,7 +2149,25 @@ class NilmRuntime:
                             mask_pred=lambda ts: any(a <= ts <= b for a, b in spans),
                             model=self.engine.model)
         engine.skip_existing = True
+        # The measured devices as they were then, from their own recorded power (see _replay_chunk).
+        meters = self.meters.copy_known()
+        engine.namer = lambda cyc: self._metered(meters, cyc)
+        engine.history_meters = meters
         return engine
+
+    def _history_meter_ids(self) -> list[str]:
+        """Measured devices whose recorded power names past steps (not the copies of the meter itself)."""
+        return [eid for eid, m in self.meters.meters.items() if not m.mirror]
+
+    def _meter_points(self, states, ids: list[str]) -> dict[str, list[tuple[float, float | None]]]:
+        """Recorded power of the measured devices in watts (the unit is the one the sensor has now)."""
+        out = {}
+        for eid in ids:
+            state = self.hass.states.get(eid)
+            unit = str((state.attributes.get("unit_of_measurement") if state else None) or "W").lower()
+            k = 1000.0 if unit == "kw" else 1.0
+            out[eid] = [(ts, None if (v := to_float(s)) is None else v * k) for ts, s in self._points(states.get(eid))]
+        return out
 
     def _replay_chunk(self, engine, states, power, export, reactive, start, end, step, summary,
                       groups=(), scales=None):
@@ -2353,9 +2185,41 @@ class NilmRuntime:
                                                       scaled(group.get("export") or []) or None)}
                     for group in groups]
         found = 0
+        meters = getattr(engine, "history_meters", None)
+        points = self._meter_points(states, list(meters.meters)) if meters is not None else {}
+        pos = dict.fromkeys(points, 0)
+        primed = getattr(engine, "history_primed", None)
+        if primed is None:
+            primed = engine.history_primed = set()
+            engine.history_fed = {}
+        fed = engine.history_fed                        # entity -> last reading fed (days overlap by the window)
+
+        def meters_until(t: float) -> None:
+            # A step is named when it ends, from the devices' changes around its start: feed them
+            # up to the matching window ahead, as a live sensor would have reported them by then.
+            for eid, rows in points.items():
+                i = pos[eid]
+                while i < len(rows) and rows[i][0] <= t:
+                    at, watts = rows[i]
+                    i += 1
+                    if at <= fed.get(eid, float("-inf")):
+                        continue                    # fed already from the day before
+                    fed[eid] = at
+                    if watts is None:
+                        meters.mark(eid, at)
+                        primed.discard(eid)                   # unknown meanwhile: the next reading is a level
+                    elif eid not in primed:
+                        meters.meters[eid].watts = watts      # the level it had when the replay began
+                        primed.add(eid)
+                    else:
+                        meters.set_value(eid, at, watts)
+                pos[eid] = i
+
         for ts, p, q in resample([series(e) for e in power], start, end, step,
                                  [series(e) for e in export] or None,
                                  [series(e) for e in reactive] or None):
+            if points:
+                meters_until(ts + MATCH_WINDOW_S)
             if group_at:
                 readings = [r for at in group_at if (r := at.get(ts)) is not None]
                 if len(readings) < len(group_at):
@@ -2420,9 +2284,6 @@ class NilmRuntime:
         if self._edit_timer:
             self._edit_timer()
             self._edit_timer = None
-        if self._tell_timer:
-            self._tell_timer()
-            self._tell_timer = None
         await self.hass.async_add_executor_job(self.store.close)
 
 
@@ -2498,6 +2359,8 @@ def async_register_services(hass: HomeAssistant) -> None:
     look it up at call time and refuse when learning is not on. Each meter learns on its own (cycle ids are
     per meter): `entry_id` names the meter's learning (learning.py, its key); without it, the main meter's.
     """
+    from .questions import async_setup as async_setup_questions
+    async_setup_questions(hass)      # the buttons of the notifications are answered here
     def _runtime(call: ServiceCall) -> NilmRuntime:
         from .learning import ROLE_MAIN, get, roles
 
@@ -2562,6 +2425,12 @@ def async_register_services(hass: HomeAssistant) -> None:
         hass.services.async_register(DOMAIN, "export_signatures", _contribute,
                                      vol.Schema({vol.Optional("entry_id"): cv.string}),
                                      supports_response=SupportsResponse.ONLY)
+    async def _answer_same(call: ServiceCall) -> None:
+        cur = _runtime(call)
+        await cur.async_answer_same(call.data["device"], call.data["appliance"], call.data["answer"])
+
+    if not hass.services.has_service(DOMAIN, "answer_same_appliance"):
+        hass.services.async_register(DOMAIN, "answer_same_appliance", _answer_same, SERVICE_ANSWER_SAME)
     if not hass.services.has_service(DOMAIN, "label_cycle"):
         hass.services.async_register(DOMAIN, "label_cycle", _label, SERVICE_LABEL)
         hass.services.async_register(DOMAIN, "ignore_cycle", _ignore, SERVICE_IGNORE)

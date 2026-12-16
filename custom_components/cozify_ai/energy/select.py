@@ -47,11 +47,7 @@ class EventSelect(NamingEntity, SelectEntity):
         return {"cycle_id": ev.get("id"), "suggestion": ev.get("suggestion"), "choices": ev.get("choices") or [],
                 "similar": ev.get("similar"), "start": ev.get("start"), "end": ev.get("end"),
                 "power_w": ev.get("power_w"), "phases": ev.get("phases"),
-                "waiting": max(0, len(self._events()) - 1) if ev else 0,
-                "ai_on": self._rt.ai_ask_on, "ai_name": self._rt.ai_name, "ai_state": self._rt.ai_state,
-                "ai_note": (self._rt.ai_answers.get(ev.get("id")) or {}).get("note") or "",
-                "ask": self._rt.ask_view(), "ask_state": self._rt.ask_view()["state"],
-                "ai_explain": (self._rt.ai_answers.get(ev.get("id")) or {}).get("explain") or ""}
+                "waiting": max(0, len(self._events()) - 1) if ev else 0}
 
     async def async_select_option(self, option: str) -> None:
         if option == NONE:
