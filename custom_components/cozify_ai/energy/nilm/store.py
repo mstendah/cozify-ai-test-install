@@ -161,6 +161,13 @@ class Store:
             (limit,)).fetchall()
 
     @_locked
+    def unknown_between(self, t0: float, t1: float) -> list[sqlite3.Row]:
+        """The unnamed events that started in a time window, oldest first."""
+        return self.db.execute(
+            "SELECT * FROM cycles WHERE status='new' AND end IS NOT NULL AND start BETWEEN ? AND ? ORDER BY start",
+            (t0, t1)).fetchall()
+
+    @_locked
     def set_label(self, cid: int, label: str, src: str = "user") -> None:
         self.db.execute("UPDATE cycles SET label=?, label_src=?, status='labelled' WHERE id=?", (label, src, cid))
         self.db.commit()
